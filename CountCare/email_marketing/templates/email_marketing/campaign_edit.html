@@ -1,0 +1,803 @@
+
+{% extends "customers/base.html" %}
+
+{% block title %}Edit Email Campaign | CashCount{% endblock %}
+{% block page_title %}Edit Email Campaign{% endblock %}
+{% block page_subtitle %}Update campaign content, recipients and schedule.{% endblock %}
+
+{% block extra_css %}
+<style>
+    .campaign-card {
+        background: #fff;
+        border: 1px solid #e5e7eb;
+        border-radius: 12px;
+        padding: 24px;
+        margin-bottom: 20px;
+    }
+
+    .section-heading {
+        font-size: 17px;
+        font-weight: 600;
+        margin-bottom: 18px;
+    }
+
+    .customer-list {
+        max-height: 320px;
+        overflow-y: auto;
+        border: 1px solid #dee2e6;
+        border-radius: 8px;
+    }
+
+    .customer-item {
+        padding: 11px 14px;
+        border-bottom: 1px solid #eee;
+    }
+
+    .customer-item:last-child {
+        border-bottom: none;
+    }
+
+    .customer-item:hover {
+        background: #f8f9fa;
+    }
+
+    .selected-count {
+        font-size: 13px;
+        color: #198754;
+        font-weight: 600;
+    }
+
+    .schedule-field {
+        display: none;
+    }
+
+    .message-editor {
+        min-height: 180px;
+    }
+
+    .required-label::after {
+        content: " *";
+        color: #dc3545;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+
+<div class="container-fluid px-0">
+
+    <!-- PAGE HEADING -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h4 class="mb-1">Edit Campaign</h4>
+            <p class="text-muted mb-0">
+                Update your campaign details, recipients and schedule.
+            </p>
+        </div>
+
+        <a href="{% url 'email_marketing_pages:campaign-detail' campaign.id %}"
+           class="btn btn-outline-secondary">
+            <i class="bi bi-arrow-left me-1"></i>
+            Back to Campaign
+        </a>
+    </div>
+
+    <div id="formAlert" class="alert d-none" role="alert"></div>
+
+    <form id="campaignForm">
+
+        <!-- CAMPAIGN DETAILS -->
+        <div class="campaign-card">
+
+            <h5 class="section-heading">
+                <i class="bi bi-envelope me-2"></i>
+                Campaign Details
+            </h5>
+
+            <div class="row g-3">
+
+                <div class="col-md-6">
+                    <label class="form-label required-label">
+                        Campaign Name
+                    </label>
+                    <input type="text"
+                           class="form-control"
+                           id="campaignName"
+                           maxlength="200"
+                           value="{{ campaign.name }}"
+                           required>
+                </div>
+
+                <div class="col-md-6">
+                    <label class="form-label required-label">
+                        Email Subject
+                    </label>
+                    <input type="text"
+                           class="form-control"
+                           id="emailSubject"
+                           maxlength="255"
+                           value="{{ campaign.subject }}"
+                           required>
+                </div>
+
+                <div class="col-12">
+                    <label class="form-label required-label">
+                        Email Message
+                    </label>
+                    <textarea class="form-control message-editor"
+                              id="emailMessage"
+                              rows="7"
+                              required>{{ campaign.message }}</textarea>
+                    <small class="text-muted">
+                        This version sends a plain-text email message.
+                    </small>
+                </div>
+
+            </div>
+        </div>
+
+
+        <!-- CUSTOMER SELECTION -->
+        <div class="campaign-card">
+
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h5 class="section-heading mb-0">
+                    <i class="bi bi-people me-2"></i>
+                    Select Customers
+                </h5>
+
+                <span class="selected-count" id="selectedCount">
+                    0 customers selected
+                </span>
+            </div>
+
+            <div class="row g-2 mb-3">
+
+                <div class="col-md-9">
+                    <input type="text"
+                           class="form-control"
+                           id="customerSearch"
+                           placeholder="Search by customer name, email or code">
+                </div>
+
+                <div class="col-md-3">
+                    <button type="button"
+                            class="btn btn-outline-primary w-100"
+                            id="searchCustomersBtn">
+                        <i class="bi bi-search me-1"></i>
+                        Search Customers
+                    </button>
+                </div>
+
+            </div>
+
+            <div class="d-flex gap-2 mb-3">
+                <button type="button"
+                        class="btn btn-sm btn-outline-secondary"
+                        id="selectVisibleBtn">
+                    Select visible
+                </button>
+
+                <button type="button"
+                        class="btn btn-sm btn-outline-danger"
+                        id="clearSelectionBtn">
+                    Clear selection
+                </button>
+            </div>
+
+            <div class="customer-list" id="customerList">
+                <div class="text-center text-muted p-4">
+                    Loading existing campaign recipients...
+                </div>
+            </div>
+
+            <div class="text-center mt-3">
+                <button type="button"
+                        class="btn btn-outline-primary btn-sm d-none"
+                        id="loadMoreBtn">
+                    Load More Customers
+                </button>
+            </div>
+
+            <small class="text-muted d-block mt-2">
+                Only active customers with an email address are available for selection.
+            </small>
+
+        </div>
+
+
+        <!-- SCHEDULE -->
+        <div class="campaign-card">
+
+            <h5 class="section-heading">
+                <i class="bi bi-calendar-event me-2"></i>
+                Campaign Schedule
+            </h5>
+
+            <div class="row g-3">
+
+                <div class="col-md-4">
+                    <label class="form-label required-label">
+                        Schedule Frequency
+                    </label>
+
+                    <select class="form-select" id="frequency" required>
+                        <option value="ONCE"
+                            {% if campaign.frequency == "ONCE" %}selected{% endif %}>
+                            One Time
+                        </option>
+                        <option value="DAILY"
+                            {% if campaign.frequency == "DAILY" %}selected{% endif %}>
+                            Daily
+                        </option>
+                        <option value="WEEKLY"
+                            {% if campaign.frequency == "WEEKLY" %}selected{% endif %}>
+                            Weekly
+                        </option>
+                        <option value="MONTHLY"
+                            {% if campaign.frequency == "MONTHLY" %}selected{% endif %}>
+                            Monthly
+                        </option>
+                        <option value="CUSTOM"
+                            {% if campaign.frequency == "CUSTOM" %}selected{% endif %}>
+                            Custom Interval
+                        </option>
+                    </select>
+                </div>
+
+                <div class="col-md-4">
+                    <label class="form-label required-label">
+                        Start Date
+                    </label>
+                    <input type="date"
+                           class="form-control"
+                           id="startDate"
+                           value="{{ campaign.start_date|date:'Y-m-d' }}"
+                           required>
+                </div>
+
+                <div class="col-md-4">
+                    <label class="form-label">
+                        End Date
+                    </label>
+                    <input type="date"
+                           class="form-control"
+                           id="endDate"
+                           value="{% if campaign.end_date %}{{ campaign.end_date|date:'Y-m-d' }}{% endif %}">
+                    <small class="text-muted">
+                        Optional for recurring campaigns.
+                    </small>
+                </div>
+
+                <div class="col-md-4">
+                    <label class="form-label required-label">
+                        Send Time
+                    </label>
+                    <input type="time"
+                           class="form-control"
+                           id="sendTime"
+                           value="{{ campaign.send_time|time:'H:i' }}"
+                           required>
+                </div>
+
+                <div class="col-md-4 schedule-field" id="weeklyField">
+                    <label class="form-label">Select Weekdays</label>
+                    <select class="form-select" id="weekdays" multiple>
+                        <option value="0" {% if 0 in campaign.weekdays %}selected{% endif %}>Monday</option>
+                        <option value="1" {% if 1 in campaign.weekdays %}selected{% endif %}>Tuesday</option>
+                        <option value="2" {% if 2 in campaign.weekdays %}selected{% endif %}>Wednesday</option>
+                        <option value="3" {% if 3 in campaign.weekdays %}selected{% endif %}>Thursday</option>
+                        <option value="4" {% if 4 in campaign.weekdays %}selected{% endif %}>Friday</option>
+                        <option value="5" {% if 5 in campaign.weekdays %}selected{% endif %}>Saturday</option>
+                        <option value="6" {% if 6 in campaign.weekdays %}selected{% endif %}>Sunday</option>
+                    </select>
+                    <small class="text-muted">
+                        Hold Ctrl to select multiple days.
+                    </small>
+                </div>
+
+                <div class="col-md-4 schedule-field" id="monthlyField">
+                    <label class="form-label">Day of Month</label>
+                    <input type="number"
+                           class="form-control"
+                           id="dayOfMonth"
+                           min="1"
+                           max="31"
+                           value="{{ campaign.day_of_month|default:1 }}">
+                </div>
+
+                <div class="col-md-4 schedule-field" id="customField">
+                    <label class="form-label">Repeat Every (Days)</label>
+                    <input type="number"
+                           class="form-control"
+                           id="intervalDays"
+                           min="1"
+                           value="{{ campaign.interval_days|default:7 }}">
+                </div>
+
+            </div>
+
+            <input type="hidden"
+                   id="timezone"
+                   value="{{ campaign.timezone|default:'Asia/Kolkata' }}">
+
+            <div class="alert alert-info mt-3 mb-0">
+                <i class="bi bi-info-circle me-1"></i>
+                Saving changes will not activate the campaign. Its current status will be retained.
+            </div>
+
+        </div>
+
+
+        <!-- ACTIONS -->
+        <div class="d-flex justify-content-end gap-2 mb-4">
+
+            <a href="{% url 'email_marketing_pages:campaign-detail' campaign.id %}"
+               class="btn btn-outline-secondary">
+                Cancel
+            </a>
+
+            <button type="submit"
+                    class="btn btn-primary"
+                    id="saveCampaignBtn">
+                <i class="bi bi-save me-1"></i>
+                Update Campaign
+            </button>
+
+        </div>
+
+    </form>
+
+</div>
+
+{{ existing_recipients|json_script:"existing-recipients-data" }}
+
+{% endblock %}
+
+
+{% block extra_js %}
+<script>
+(function () {
+
+    const API_BASE = "/api/email-marketing/";
+    const CAMPAIGN_ID = {{ campaign.id }};
+    const CAMPAIGN_API_URL = API_BASE + "campaigns/" + CAMPAIGN_ID + "/";
+
+    const selectedCustomers = new Map();
+    const currentCustomerObjects = new Map();
+
+    let currentPage = 1;
+    let hasMoreCustomers = false;
+    let isLoading = false;
+
+    const customerList = document.getElementById("customerList");
+    const loadMoreBtn = document.getElementById("loadMoreBtn");
+    const searchInput = document.getElementById("customerSearch");
+    const alertBox = document.getElementById("formAlert");
+
+    function getCsrfToken() {
+        const csrfElement = document.querySelector(
+            'meta[name="csrf-token"]'
+        );
+
+        return csrfElement ? csrfElement.content : "";
+    }
+
+    function showAlert(message, type = "danger") {
+        alertBox.className = "alert alert-" + type;
+        alertBox.textContent = message;
+        alertBox.classList.remove("d-none");
+
+        window.scrollTo({
+            top: 0,
+            behavior: "smooth"
+        });
+    }
+
+    function hideAlert() {
+        alertBox.classList.add("d-none");
+    }
+
+    function updateSelectedCount() {
+        const count = selectedCustomers.size;
+
+        document.getElementById("selectedCount").textContent =
+            count + (count === 1 ? " customer selected" : " customers selected");
+    }
+
+    function getCustomerName(customer) {
+        return customer.customer_name ||
+            customer.business_name ||
+            customer.contact_person ||
+            customer.customer_code ||
+            "Customer";
+    }
+
+    function initializeExistingRecipients() {
+        const element = document.getElementById("existing-recipients-data");
+
+        if (!element) {
+            return;
+        }
+
+        const recipients = JSON.parse(element.textContent || "[]");
+
+        recipients.forEach(recipient => {
+            const id = String(recipient.customer_id);
+
+            const customer = {
+                id: recipient.customer_id,
+                customer_name: recipient.customer_name,
+                email: recipient.email_address
+            };
+
+            selectedCustomers.set(id, customer);
+            currentCustomerObjects.set(id, customer);
+        });
+
+        updateSelectedCount();
+    }
+
+    function renderCustomers(customers, append = false) {
+
+        if (!append) {
+            customerList.replaceChildren();
+        }
+
+        if (!customers.length && !append) {
+            customerList.innerHTML =
+                '<div class="text-center text-muted p-4">No customers found.</div>';
+            return;
+        }
+
+        customers.forEach(customer => {
+
+            const id = String(customer.id);
+
+            currentCustomerObjects.set(id, customer);
+
+            const wrapper = document.createElement("div");
+            wrapper.className = "customer-item";
+
+            const label = document.createElement("label");
+            label.className = "d-flex align-items-center gap-3 mb-0";
+            label.style.cursor = "pointer";
+
+            const checkbox = document.createElement("input");
+            checkbox.type = "checkbox";
+            checkbox.className = "form-check-input customer-checkbox";
+            checkbox.value = id;
+            checkbox.checked = selectedCustomers.has(id);
+
+            const details = document.createElement("span");
+            details.className = "flex-grow-1";
+
+            const name = document.createElement("strong");
+            name.textContent = getCustomerName(customer);
+
+            const email = document.createElement("small");
+            email.className = "d-block text-muted";
+            email.textContent = customer.email || "";
+
+            const code = document.createElement("small");
+            code.className = "text-muted";
+            code.textContent = customer.customer_code || "";
+
+            details.appendChild(name);
+            details.appendChild(email);
+            details.appendChild(code);
+
+            label.appendChild(checkbox);
+            label.appendChild(details);
+
+            wrapper.appendChild(label);
+            customerList.appendChild(wrapper);
+
+            checkbox.addEventListener("change", function () {
+
+                if (this.checked) {
+                    selectedCustomers.set(id, customer);
+                } else {
+                    selectedCustomers.delete(id);
+                }
+
+                updateSelectedCount();
+            });
+
+        });
+    }
+
+    async function loadCustomers(append = false) {
+
+        if (isLoading) return;
+
+        isLoading = true;
+        loadMoreBtn.disabled = true;
+
+        if (!append) {
+            currentPage = 1;
+            customerList.innerHTML =
+                '<div class="text-center text-muted p-4">Loading customers...</div>';
+        }
+
+        const search = searchInput.value.trim();
+
+        try {
+
+            const url = new URL(
+                API_BASE + "customers/",
+                window.location.origin
+            );
+
+            url.searchParams.set("page", currentPage);
+
+            if (search) {
+                url.searchParams.set("search", search);
+            }
+
+            const response = await fetch(url, {
+                method: "GET",
+                credentials: "same-origin",
+                headers: {
+                    "Accept": "application/json"
+                }
+            });
+
+            if (!response.ok) {
+                throw new Error(
+                    "Unable to load customers. HTTP " + response.status
+                );
+            }
+
+            const data = await response.json();
+
+            const customers = Array.isArray(data)
+                ? data
+                : (data.results || []);
+
+            renderCustomers(customers, append);
+
+            hasMoreCustomers = Boolean(data.next);
+
+            loadMoreBtn.classList.toggle(
+                "d-none",
+                !hasMoreCustomers
+            );
+
+        } catch (error) {
+
+            if (!append) {
+                customerList.textContent = error.message;
+            }
+
+            showAlert(error.message);
+
+        } finally {
+
+            isLoading = false;
+            loadMoreBtn.disabled = false;
+        }
+    }
+
+
+    // Customer search
+    document.getElementById("searchCustomersBtn")
+        .addEventListener("click", function () {
+            loadCustomers(false);
+        });
+
+    searchInput.addEventListener("keydown", function (event) {
+        if (event.key === "Enter") {
+            event.preventDefault();
+            loadCustomers(false);
+        }
+    });
+
+
+    // Load more
+    loadMoreBtn.addEventListener("click", function () {
+        if (hasMoreCustomers && !isLoading) {
+            currentPage += 1;
+            loadCustomers(true);
+        }
+    });
+
+
+    // Select visible customers
+    document.getElementById("selectVisibleBtn")
+        .addEventListener("click", function () {
+
+            document.querySelectorAll(".customer-checkbox").forEach(checkbox => {
+
+                checkbox.checked = true;
+
+                const customer = currentCustomerObjects.get(checkbox.value);
+
+                if (customer) {
+                    selectedCustomers.set(checkbox.value, customer);
+                }
+
+            });
+
+            updateSelectedCount();
+        });
+
+
+    // Clear all selected customers
+    document.getElementById("clearSelectionBtn")
+        .addEventListener("click", function () {
+
+            selectedCustomers.clear();
+
+            document.querySelectorAll(".customer-checkbox").forEach(checkbox => {
+                checkbox.checked = false;
+            });
+
+            updateSelectedCount();
+        });
+
+
+    // Schedule fields
+    function updateScheduleFields() {
+
+        const frequency = document.getElementById("frequency").value;
+
+        document.getElementById("weeklyField").style.display =
+            frequency === "WEEKLY" ? "block" : "none";
+
+        document.getElementById("monthlyField").style.display =
+            frequency === "MONTHLY" ? "block" : "none";
+
+        document.getElementById("customField").style.display =
+            frequency === "CUSTOM" ? "block" : "none";
+    }
+
+    document.getElementById("frequency")
+        .addEventListener("change", updateScheduleFields);
+
+    updateScheduleFields();
+
+
+    // Submit updated campaign
+    document.getElementById("campaignForm")
+        .addEventListener("submit", async function (event) {
+
+            event.preventDefault();
+            hideAlert();
+
+            if (selectedCustomers.size === 0) {
+                showAlert("Please select at least one customer.");
+                return;
+            }
+
+            const startDate = document.getElementById("startDate").value;
+            const endDate = document.getElementById("endDate").value;
+            const sendTime = document.getElementById("sendTime").value;
+            const frequency = document.getElementById("frequency").value;
+
+            if (endDate && endDate < startDate) {
+                showAlert("End date cannot be earlier than start date.");
+                return;
+            }
+
+            const payload = {
+                name: document.getElementById("campaignName").value.trim(),
+                subject: document.getElementById("emailSubject").value.trim(),
+                message: document.getElementById("emailMessage").value.trim(),
+
+                frequency: frequency,
+                start_date: startDate,
+                end_date: endDate || null,
+                send_time: sendTime,
+                timezone: document.getElementById("timezone").value,
+
+                customer_ids: Array.from(selectedCustomers.keys()).map(Number)
+            };
+
+            if (frequency === "ONCE") {
+                payload.scheduled_at =
+                    startDate + "T" + sendTime + ":00+05:30";
+            }
+
+            if (frequency === "WEEKLY") {
+
+                const weekdays = Array.from(
+                    document.getElementById("weekdays").selectedOptions
+                ).map(option => Number(option.value));
+
+                if (!weekdays.length) {
+                    showAlert("Please select at least one weekday.");
+                    return;
+                }
+
+                payload.weekdays = weekdays;
+            }
+
+            if (frequency === "MONTHLY") {
+                payload.day_of_month = Number(
+                    document.getElementById("dayOfMonth").value
+                );
+            }
+
+            if (frequency === "CUSTOM") {
+
+                const intervalDays = Number(
+                    document.getElementById("intervalDays").value
+                );
+
+                if (!Number.isInteger(intervalDays) || intervalDays < 1) {
+                    showAlert("Repeat interval must be at least one day.");
+                    return;
+                }
+
+                payload.interval_days = intervalDays;
+            }
+
+            const saveButton = document.getElementById("saveCampaignBtn");
+
+            saveButton.disabled = true;
+            saveButton.innerHTML =
+                '<span class="spinner-border spinner-border-sm me-1"></span> Updating...';
+
+            try {
+
+                const response = await fetch(CAMPAIGN_API_URL, {
+                    method: "PATCH",
+                    credentials: "same-origin",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "Accept": "application/json",
+                        "X-CSRFToken": getCsrfToken()
+                    },
+                    body: JSON.stringify(payload)
+                });
+
+                const data = await response.json().catch(() => ({}));
+
+                if (!response.ok) {
+
+                    const errorMessage = typeof data === "object"
+                        ? Object.entries(data).map(([key, value]) =>
+                            key + ": " +
+                            (Array.isArray(value)
+                                ? value.join(", ")
+                                : typeof value === "object"
+                                    ? JSON.stringify(value)
+                                    : value)
+                        ).join("\n")
+                        : "Unable to update campaign.";
+
+                    throw new Error(
+                        errorMessage || "Unable to update campaign."
+                    );
+                }
+
+                showAlert(
+                    "Campaign updated successfully.",
+                    "success"
+                );
+
+                setTimeout(function () {
+                    window.location.href =
+                        "{% url 'email_marketing_pages:campaign-detail' campaign.id %}";
+                }, 1000);
+
+            } catch (error) {
+
+                showAlert(error.message);
+
+                saveButton.disabled = false;
+                saveButton.innerHTML =
+                    '<i class="bi bi-save me-1"></i> Update Campaign';
+            }
+
+        });
+
+
+    // Initialize existing selected recipients and load customer list.
+    initializeExistingRecipients();
+    loadCustomers(false);
+
+})();
+</script>
+{% endblock %}

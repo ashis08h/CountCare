@@ -25,4 +25,9 @@ urlpatterns = [
         page_views.email_campaign_detail,
         name="campaign-detail",
     ),
+    path(
+        "campaigns/<int:pk>/edit/",
+        page_views.email_campaign_edit,
+        name="campaign-edit",
+    ),
 ]

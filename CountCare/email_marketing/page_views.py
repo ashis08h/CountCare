@@ -160,6 +160,10 @@ def email_campaign_detail(request, pk):
     )
     permission_codes = set(role_permissions)
 
+    can_change = (
+            is_owner or "email_marketing_change" in permission_codes
+    )
+
     campaign = get_object_or_404(
         EmailCampaign.objects.prefetch_related("recipients"),
         pk=pk,
@@ -178,6 +182,7 @@ def email_campaign_detail(request, pk):
         "campaign": campaign,
         "recipients": recipients,
         "runs": runs,
+        "can_change": can_change,
 
         "can_approve": (
                 is_owner or "email_marketing_approve" in permission_codes
@@ -191,5 +196,57 @@ def email_campaign_detail(request, pk):
     return render(
         request,
         "email_marketing/campaign_detail.html",
+        context
+    )
+
+
+@login_required
+def email_campaign_edit(request, pk):
+    membership = get_email_marketing_membership(request)
+
+    is_owner = membership.role.name == "OWNER"
+
+    has_change_permission = (
+        membership.role.permissions.filter(
+            codename="email_marketing_change"
+        ).exists()
+    )
+
+    if not is_owner and not has_change_permission:
+        raise PermissionDenied(
+            "You do not have permission to edit email campaigns."
+        )
+
+    campaign = get_object_or_404(
+        EmailCampaign.objects.prefetch_related("recipients"),
+        pk=pk,
+        company=membership.company
+    )
+
+    if campaign.status not in [
+        EmailCampaign.Status.DRAFT,
+        EmailCampaign.Status.PAUSED,
+    ]:
+        raise PermissionDenied(
+            "Only Draft and Paused campaigns can be edited."
+        )
+
+    context = {
+        "campaign": campaign,
+        "recipients": campaign.recipients.all(),
+        "existing_recipients": list(
+            campaign.recipients.filter(
+                customer__isnull=False
+            ).values(
+                "customer_id",
+                "customer_name",
+                "email_address",
+            )
+        ),
+    }
+
+    return render(
+        request,
+        "email_marketing/campaign_edit.html",
         context
     )

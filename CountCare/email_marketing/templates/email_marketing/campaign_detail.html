@@ -27,6 +27,13 @@
                 <i class="bi bi-arrow-left me-1"></i>
                 Back to Campaigns
             </a>
+            {% if can_change and campaign.status == "DRAFT" or can_change and campaign.status == "PAUSED" %}
+                <a href="{% url 'email_marketing_pages:campaign-edit' campaign.id %}"
+                   class="btn btn-primary">
+                    <i class="bi bi-pencil-square me-1"></i>
+                    Edit Campaign
+                </a>
+            {% endif %}
 
             {% if can_approve %}
                 {% if campaign.status == "DRAFT" or campaign.status == "PAUSED" %}
