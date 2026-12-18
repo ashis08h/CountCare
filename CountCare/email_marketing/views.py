@@ -19,6 +19,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from django.db import transaction
 from .services.scheduling import calculate_next_run_at
+from rest_framework.authentication import SessionAuthentication
 
 
 class EmailMarketingPermissionMixin:
@@ -36,6 +37,8 @@ class EmailMarketingPermissionMixin:
         "PATCH": "email_marketing_change",
         "DELETE": "email_marketing_delete",
     }
+
+    authentication_classes = [SessionAuthentication]
 
     def get_permissions(self):
 

@@ -1,3 +1,4 @@
+
 {% load static %}
 <!DOCTYPE html>
 <html lang="en">
@@ -70,6 +71,13 @@
                 <span>Import History</span>
             </a>
 
+            <!-- EMAIL MARKETING -->
+            <a href="{% url 'email_marketing_pages:dashboard' %}"
+               class="nav-link {% if request.resolver_match.namespace == 'email_marketing_pages' %}active{% endif %}">
+                <i class="bi bi-envelope-paper"></i>
+                <span>Email Marketing</span>
+            </a>
+
         </nav>
 
 
@@ -108,22 +116,16 @@
                 <span>Stock Movements</span>
             </a>
 
-            <!-- CREATE SALE -->
             <a href="{% url 'sales-create-page' %}"
                class="nav-link {% if request.resolver_match.url_name == 'sales-create-page' %}active{% endif %}">
                 <i class="bi bi-cart-plus"></i>
                 <span>Create Sale</span>
             </a>
+
             <a href="{% url 'sales-visits-page' %}"
                class="nav-link {% if request.resolver_match.url_name == 'sales-visits-page' %}active{% endif %}">
                 <i class="bi bi-list-ul"></i>
                 <span>Sales Visits</span>
-            </a>
-
-            <a href="{% url 'sales-create-page' %}"
-               class="nav-link {% if request.resolver_match.url_name == 'sales-create-page' %}active{% endif %}">
-                <i class="bi bi-cart-plus"></i>
-                <span>Create Sale</span>
             </a>
 
         </nav>
@@ -269,6 +271,22 @@
 <!-- Bootstrap JS -->
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 
+<script>
+    // Configure CSRF token for all jQuery AJAX requests
+    $(document).ajaxSend(function(event, xhr, settings) {
+
+        const safeMethods = /^(GET|HEAD|OPTIONS|TRACE)$/i;
+
+        if (!safeMethods.test(settings.type) && !settings.crossDomain) {
+
+            const csrfToken = document.querySelector(
+                'meta[name="csrf-token"]'
+            ).getAttribute("content");
+
+            xhr.setRequestHeader("X-CSRFToken", csrfToken);
+        }
+    });
+</script>
 
 <script>
 

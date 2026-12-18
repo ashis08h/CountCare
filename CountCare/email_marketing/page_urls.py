@@ -15,4 +15,14 @@ urlpatterns = [
         page_views.email_campaign_list,
         name="campaign-list",
     ),
+    path(
+        "campaigns/create/",
+        page_views.email_campaign_create,
+        name="campaign-create",
+    ),
+    path(
+        "campaigns/<int:pk>/",
+        page_views.email_campaign_detail,
+        name="campaign-detail",
+    ),
 ]

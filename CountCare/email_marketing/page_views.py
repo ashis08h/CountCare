@@ -1,13 +1,14 @@
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.db.models import Sum
-from django.shortcuts import render
+from django.shortcuts import render, get_object_or_404
 
 from accounts.models import CompanyEmployee
 from .models import (
     EmailCampaign,
     EmailCampaignRun,
 )
+
 
 
 def get_email_marketing_membership(request):
@@ -122,4 +123,73 @@ def email_campaign_list(request):
         request,
         "email_marketing/campaign_list.html",
         context,
+    )
+
+
+@login_required
+def email_campaign_create(request):
+    membership = get_email_marketing_membership(request)
+
+    # Only OWNER or employees with add permission can create campaigns.
+    is_owner = membership.role.name == "OWNER"
+
+    has_add_permission = membership.role.permissions.filter(
+        codename="email_marketing_add"
+    ).exists()
+
+    if not is_owner and not has_add_permission:
+        raise PermissionDenied(
+            "You do not have permission to create email campaigns."
+        )
+
+    return render(
+        request,
+        "email_marketing/campaign_create.html"
+    )
+
+
+@login_required
+def email_campaign_detail(request, pk):
+    membership = get_email_marketing_membership(request)
+    company = membership.company
+    is_owner = membership.role.name == "OWNER"
+
+    role_permissions = membership.role.permissions.values_list(
+        "codename",
+        flat=True
+    )
+    permission_codes = set(role_permissions)
+
+    campaign = get_object_or_404(
+        EmailCampaign.objects.prefetch_related("recipients"),
+        pk=pk,
+        company=company
+    )
+
+    runs = (
+        EmailCampaignRun.objects
+        .filter(campaign=campaign)
+        .order_by("-created_at")
+    )
+
+    recipients = campaign.recipients.all().order_by("customer_name")
+
+    context = {
+        "campaign": campaign,
+        "recipients": recipients,
+        "runs": runs,
+
+        "can_approve": (
+                is_owner or "email_marketing_approve" in permission_codes
+        ),
+
+        "can_delete": (
+                is_owner or "email_marketing_delete" in permission_codes
+        ),
+    }
+
+    return render(
+        request,
+        "email_marketing/campaign_detail.html",
+        context
     )
