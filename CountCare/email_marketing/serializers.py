@@ -2,7 +2,7 @@
 from rest_framework import serializers
 
 from customers.models import Customer
-from .models import EmailCampaign, EmailCampaignRecipient
+from .models import EmailCampaign, EmailCampaignRecipient, EmailCampaignRun, EmailDeliveryLog
 from django.db import transaction
 
 
@@ -314,3 +314,53 @@ class EmailCampaignSerializer(serializers.ModelSerializer):
             EmailCampaignRecipient.objects.bulk_create(recipients)
 
         return instance
+
+
+class EmailCampaignRunSerializer(serializers.ModelSerializer):
+    campaign_name = serializers.CharField(
+        source="campaign.name",
+        read_only=True,
+    )
+
+    class Meta:
+        model = EmailCampaignRun
+        fields = [
+            "id",
+            "campaign",
+            "campaign_name",
+            "scheduled_for",
+            "status",
+            "total_recipients",
+            "sent_count",
+            "failed_count",
+            "skipped_count",
+            "started_at",
+            "finished_at",
+            "error_message",
+            "created_at",
+        ]
+        read_only_fields = fields
+
+
+class EmailDeliveryLogSerializer(serializers.ModelSerializer):
+    customer_name = serializers.CharField(
+        source="recipient.customer_name",
+        read_only=True,
+    )
+
+    class Meta:
+        model = EmailDeliveryLog
+        fields = [
+            "id",
+            "recipient",
+            "customer_name",
+            "email_address",
+            "status",
+            "attempt_count",
+            "provider_message_id",
+            "error_message",
+            "sent_at",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = fields

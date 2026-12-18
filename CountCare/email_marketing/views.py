@@ -6,9 +6,11 @@ from accounts.permissions import CashCountPermission
 from customers.models import Customer
 from customers.permissions import ToggleAPIPermission
 
-from .serializers import EmailCampaignCustomerSerializer, EmailCampaignSerializer
+from .models import EmailCampaign, EmailCampaignRun, EmailDeliveryLog
 
-from .models import EmailCampaign
+from .serializers import (
+    EmailCampaignCustomerSerializer, EmailCampaignSerializer, EmailCampaignRunSerializer, EmailDeliveryLogSerializer
+)
 
 from django.utils import timezone
 from rest_framework import status
@@ -349,4 +351,61 @@ class EmailCampaignActivateAPIView(
                 "timezone": campaign.timezone,
             },
             status=status.HTTP_200_OK,
+        )
+
+
+class EmailCampaignRunListAPIView(
+    EmailMarketingPermissionMixin,
+    ListAPIView,
+):
+    serializer_class = EmailCampaignRunSerializer
+
+    permission_map = {
+        "GET": "email_marketing_view",
+    }
+
+    def get_queryset(self):
+        campaign_id = self.kwargs["pk"]
+
+        return (
+            EmailCampaignRun.objects
+            .filter(
+                campaign_id=campaign_id,
+                campaign__company=self.get_company(),
+                campaign__status__in=[
+                    EmailCampaign.Status.ACTIVE,
+                    EmailCampaign.Status.PAUSED,
+                    EmailCampaign.Status.COMPLETED,
+                ],
+            )
+            .select_related("campaign")
+            .order_by("-scheduled_for")
+        )
+
+
+class EmailDeliveryLogListAPIView(
+    EmailMarketingPermissionMixin,
+    ListAPIView,
+):
+    serializer_class = EmailDeliveryLogSerializer
+
+    permission_map = {
+        "GET": "email_marketing_view",
+    }
+
+    def get_queryset(self):
+        run_id = self.kwargs["run_id"]
+
+        return (
+            EmailDeliveryLog.objects
+            .filter(
+                campaign_run_id=run_id,
+                campaign_run__campaign__company=self.get_company(),
+            )
+            .select_related(
+                "recipient",
+                "campaign_run",
+                "campaign_run__campaign",
+            )
+            .order_by("-created_at")
         )

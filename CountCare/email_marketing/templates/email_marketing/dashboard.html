@@ -1,0 +1,151 @@
+
+{% extends "customers/base.html" %}
+
+{% block title %}Email Marketing Dashboard | CashCount{% endblock %}
+
+{% block page_title %}Email Marketing{% endblock %}
+{% block page_subtitle %}Monitor your email campaigns and delivery performance.{% endblock %}
+
+{% block content %}
+
+<div class="container-fluid px-0">
+
+    <!-- Summary cards -->
+    <div class="row g-3 mb-4">
+
+        <div class="col-xl-3 col-md-6">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body">
+                    <div class="text-muted small">Total Campaigns</div>
+                    <h3 class="fw-bold mt-2 mb-0">
+                        {{ total_campaigns }}
+                    </h3>
+                    <i class="bi bi-envelope-paper text-primary fs-3"></i>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-xl-3 col-md-6">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body">
+                    <div class="text-muted small">Active Campaigns</div>
+                    <h3 class="fw-bold mt-2 mb-0">
+                        {{ active_campaigns }}
+                    </h3>
+                    <i class="bi bi-megaphone text-success fs-3"></i>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-xl-3 col-md-6">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body">
+                    <div class="text-muted small">Emails Sent</div>
+                    <h3 class="fw-bold mt-2 mb-0">
+                        {{ total_sent }}
+                    </h3>
+                    <i class="bi bi-send text-info fs-3"></i>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-xl-3 col-md-6">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body">
+                    <div class="text-muted small">Failed Emails</div>
+                    <h3 class="fw-bold mt-2 mb-0">
+                        {{ total_failed }}
+                    </h3>
+                    <i class="bi bi-exclamation-circle text-danger fs-3"></i>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Campaign section -->
+    <div class="card border-0 shadow-sm">
+
+        <div class="card-header bg-white py-3">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <h5 class="mb-1">Recent Campaigns</h5>
+                    <p class="text-muted small mb-0">
+                        Latest email marketing activities
+                    </p>
+                </div>
+
+                <a href="{% url 'email_marketing_pages:campaign-list' %}"
+                   class="btn btn-primary btn-sm">
+                    <i class="bi bi-envelope me-1"></i>
+                    View All Campaigns
+                </a>
+            </div>
+        </div>
+
+        <div class="card-body p-0">
+
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+
+                    <thead class="table-light">
+                        <tr>
+                            <th>Campaign Name</th>
+                            <th>Subject</th>
+                            <th>Frequency</th>
+                            <th>Recipients</th>
+                            <th>Status</th>
+                            <th>Created</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+                        {% for campaign in recent_campaigns %}
+                        <tr>
+                            <td class="fw-semibold">
+                                {{ campaign.name }}
+                            </td>
+
+                            <td>{{ campaign.subject }}</td>
+
+                            <td>{{ campaign.get_frequency_display }}</td>
+
+                            <td>{{ campaign.recipients.count }}</td>
+
+                            <td>
+                                {% if campaign.status == "ACTIVE" %}
+                                    <span class="badge bg-success">Active</span>
+                                {% elif campaign.status == "PAUSED" %}
+                                    <span class="badge bg-warning text-dark">Paused</span>
+                                {% elif campaign.status == "COMPLETED" %}
+                                    <span class="badge bg-info text-dark">Completed</span>
+                                {% else %}
+                                    <span class="badge bg-secondary">Draft</span>
+                                {% endif %}
+                            </td>
+
+                            <td>{{ campaign.created_at|date:"d M Y" }}</td>
+                        </tr>
+
+                        {% empty %}
+                        <tr>
+                            <td colspan="6" class="text-center py-5">
+                                <i class="bi bi-envelope-open fs-1 text-muted"></i>
+                                <h6 class="mt-3">No campaigns created yet</h6>
+                                <p class="text-muted small">
+                                    Your campaigns will appear here.
+                                </p>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+
+                </table>
+            </div>
+
+        </div>
+    </div>
+
+</div>
+
+{% endblock %}

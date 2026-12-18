@@ -54,5 +54,9 @@ urlpatterns += [
         include("email_marketing.urls"),
     ),
 
+    path(
+        "email-marketing/",
+        include("email_marketing.page_urls"),
+    ),
 ]
 

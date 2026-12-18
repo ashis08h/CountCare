@@ -5,7 +5,9 @@ from .views import (EmailMarketingCustomerListAPIView,
                     EmailCampaignListCreateAPIView,
                     EmailCampaignDetailAPIView,
                     EmailCampaignPauseAPIView,
-                    EmailCampaignActivateAPIView
+                    EmailCampaignActivateAPIView,
+                    EmailCampaignRunListAPIView,
+                    EmailDeliveryLogListAPIView,
                     )
 
 
@@ -38,5 +40,17 @@ urlpatterns = [
         "campaigns/<int:pk>/activate/",
         EmailCampaignActivateAPIView.as_view(),
         name="email-marketing-campaign-activate",
+    ),
+
+    path(
+        "campaigns/<int:pk>/runs/",
+        EmailCampaignRunListAPIView.as_view(),
+        name="email-campaign-runs",
+    ),
+    
+    path(
+        "runs/<int:run_id>/deliveries/",
+        EmailDeliveryLogListAPIView.as_view(),
+        name="email-run-deliveries",
     ),
 ]

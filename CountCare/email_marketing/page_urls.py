@@ -1,0 +1,18 @@
+from django.urls import path
+
+from . import page_views
+
+app_name = "email_marketing_pages"
+
+urlpatterns = [
+    path(
+        "",
+        page_views.email_marketing_dashboard,
+        name="dashboard",
+    ),
+    path(
+        "campaigns/",
+        page_views.email_campaign_list,
+        name="campaign-list",
+    ),
+]
