@@ -174,3 +174,5 @@ LOGOUT_REDIRECT_URL = "/accounts/login/"
 DEFAULT_FROM_EMAIL = "CashCount <noreply@cashcount.local>"
 
 
+# Password reset link validity: 30 minutes
+PASSWORD_RESET_TIMEOUT = 1800

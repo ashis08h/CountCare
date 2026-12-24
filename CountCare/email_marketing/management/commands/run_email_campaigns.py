@@ -18,6 +18,7 @@ class Command(BaseCommand):
             EmailCampaign.objects.filter(
                 status=EmailCampaign.Status.ACTIVE,
                 is_active=True,
+                next_run_at__isnull=False,
                 next_run_at__lte=now,
             )
             .order_by("next_run_at")

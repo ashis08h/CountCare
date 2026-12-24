@@ -96,6 +96,12 @@
                    autocomplete="current-password"
                    required>
         </div>
+        <div class="text-end mb-3">
+            <a href="{% url 'password_reset' %}"
+               class="text-decoration-none small">
+                Forgot Password?
+            </a>
+        </div>
         {% if request.GET.next %}
             <input type="hidden" name="next" value="{{ request.GET.next }}">
         {% endif %}
