@@ -21,6 +21,8 @@ from .serializers import (
     RoleSerializer,
 )
 from django.utils.http import url_has_allowed_host_and_scheme
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
 
 
 # --------------------------------------------------
@@ -650,3 +652,37 @@ class PermissionListAPIView(APIView):
         ]
 
         return Response(data)
+
+
+# ==================================================
+# STAFF MANAGEMENT FRONTEND
+# ==================================================
+
+@login_required
+def staff_list_page(request):
+
+    membership = (
+        CompanyEmployee.objects
+        .select_related("company", "role")
+        .filter(
+            user=request.user,
+            is_active=True,
+            company__is_active=True,
+        )
+        .first()
+    )
+
+    if not membership:
+        raise PermissionDenied(
+            "You do not have access to a company account."
+        )
+
+    return render(
+        request,
+        "accounts/staff_list.html",
+        {
+            "membership": membership,
+            "is_company_owner": is_company_owner(request.user),
+            "employees_active": True,
+        },
+    )

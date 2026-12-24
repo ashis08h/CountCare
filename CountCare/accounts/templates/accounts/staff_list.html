@@ -1,0 +1,594 @@
+
+{% extends "customers/base.html" %}
+
+{% block title %}Employee Management | CashCount{% endblock %}
+
+{% block page_title %}Employee Management{% endblock %}
+
+{% block page_subtitle %}
+Manage employees and their company access.
+{% endblock %}
+
+{% block content %}
+
+<div class="container-fluid px-0">
+
+    <!-- Summary and Add Employee -->
+    <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
+
+        <div>
+            <h5 class="mb-1">Company Employees</h5>
+            <p class="text-muted mb-0">
+                View and manage employees belonging to your company.
+            </p>
+        </div>
+
+        {% if is_company_owner %}
+        <button class="btn btn-primary"
+                data-bs-toggle="modal"
+                data-bs-target="#addEmployeeModal">
+            <i class="bi bi-person-plus me-1"></i>
+            Add Employee
+        </button>
+        {% endif %}
+
+    </div>
+
+    <!-- Employee Table -->
+    <div class="card border-0 shadow-sm">
+
+        <div class="card-header bg-white py-3">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+
+                <h6 class="mb-0 fw-semibold">Employee List</h6>
+
+                <button class="btn btn-outline-secondary btn-sm"
+                        id="refreshEmployees">
+                    <i class="bi bi-arrow-clockwise me-1"></i>
+                    Refresh
+                </button>
+
+            </div>
+        </div>
+
+        <div class="card-body">
+
+            <div id="employeeMessage"></div>
+
+            <div class="table-responsive">
+
+                <table class="table table-hover align-middle">
+
+                    <thead class="table-light">
+                        <tr>
+                            <th>#</th>
+                            <th>Employee</th>
+                            <th>Username</th>
+                            <th>Email</th>
+                            <th>Role</th>
+                            <th>Status</th>
+                            {% if is_company_owner %}
+                            <th>Action</th>
+                            {% endif %}
+                        </tr>
+                    </thead>
+
+                    <tbody id="employeeTableBody">
+
+                        <tr>
+                            <td colspan="{% if is_company_owner %}7{% else %}6{% endif %}"
+                                class="text-center py-4 text-muted">
+                                Loading employees...
+                            </td>
+                        </tr>
+
+                    </tbody>
+
+                </table>
+
+            </div>
+
+        </div>
+
+    </div>
+
+</div>
+
+
+{% if is_company_owner %}
+
+<!-- Add Employee Modal -->
+<div class="modal fade"
+     id="addEmployeeModal"
+     tabindex="-1"
+     aria-hidden="true">
+
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+
+        <div class="modal-content">
+
+            <form id="addEmployeeForm">
+
+                <div class="modal-header">
+
+                    <h5 class="modal-title">
+                        <i class="bi bi-person-plus me-2"></i>
+                        Create Employee Account
+                    </h5>
+
+                    <button type="button"
+                            class="btn-close"
+                            data-bs-dismiss="modal">
+                    </button>
+
+                </div>
+
+                <div class="modal-body">
+
+                    <div id="addEmployeeMessage"></div>
+
+                    <div class="row">
+
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">
+                                First Name *
+                            </label>
+
+                            <input type="text"
+                                   name="first_name"
+                                   class="form-control"
+                                   required>
+                        </div>
+
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">
+                                Last Name
+                            </label>
+
+                            <input type="text"
+                                   name="last_name"
+                                   class="form-control">
+                        </div>
+
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">
+                                Username *
+                            </label>
+
+                            <input type="text"
+                                   name="username"
+                                   class="form-control"
+                                   autocomplete="off"
+                                   required>
+                        </div>
+
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">
+                                Email Address *
+                            </label>
+
+                            <input type="email"
+                                   name="email"
+                                   class="form-control"
+                                   required>
+                        </div>
+
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">
+                                Password *
+                            </label>
+
+                            <input type="password"
+                                   name="password"
+                                   class="form-control"
+                                   minlength="8"
+                                   autocomplete="new-password"
+                                   required>
+                        </div>
+
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">
+                                Assign Role *
+                            </label>
+
+                            <select name="role_id"
+                                    id="employeeRole"
+                                    class="form-select"
+                                    required>
+
+                                <option value="">
+                                    Select a role
+                                </option>
+
+                            </select>
+                        </div>
+
+                    </div>
+
+                    <div class="alert alert-info small mb-0">
+                        The employee will receive access according to
+                        the permissions assigned to the selected role.
+                    </div>
+
+                </div>
+
+                <div class="modal-footer">
+
+                    <button type="button"
+                            class="btn btn-light"
+                            data-bs-dismiss="modal">
+                        Cancel
+                    </button>
+
+                    <button type="submit"
+                            class="btn btn-primary"
+                            id="saveEmployeeBtn">
+                        Create Employee
+                    </button>
+
+                </div>
+
+            </form>
+
+        </div>
+
+    </div>
+
+</div>
+
+{% endif %}
+
+{% endblock %}
+
+
+{% block extra_js %}
+
+<script>
+
+$(document).ready(function () {
+
+    const staffApiUrl = "{% url 'staff-list-create' %}";
+    const rolesApiUrl = "{% url 'role-list-create' %}";
+    const employeeDetailUrl = "{% url 'staff-detail' 999999 %}";
+
+    const isCompanyOwner = {{ is_company_owner|yesno:"true,false" }};
+
+
+    function showMessage(message, type = "success") {
+
+        $("#employeeMessage").html(
+            $("<div>")
+                .addClass("alert alert-" + type + " alert-dismissible fade show")
+                .append(document.createTextNode(message))
+                .append(
+                    $("<button>")
+                        .attr("type", "button")
+                        .addClass("btn-close")
+                        .attr("data-bs-dismiss", "alert")
+                )
+        );
+
+    }
+
+
+    function showFormMessage(message, type = "danger") {
+
+        $("#addEmployeeMessage").html(
+            $("<div>")
+                .addClass("alert alert-" + type + " alert-dismissible fade show")
+                .append(document.createTextNode(message))
+                .append(
+                    $("<button>")
+                        .attr("type", "button")
+                        .addClass("btn-close")
+                        .attr("data-bs-dismiss", "alert")
+                )
+        );
+
+    }
+
+
+    function getErrorMessage(xhr) {
+
+        const response = xhr.responseJSON;
+
+        if (!response) {
+            return "Something went wrong. Please try again.";
+        }
+
+        if (response.detail) {
+            return response.detail;
+        }
+
+        return Object.entries(response)
+            .map(([field, errors]) => {
+                const message = Array.isArray(errors)
+                    ? errors.join(", ")
+                    : String(errors);
+
+                return field + ": " + message;
+            })
+            .join("<br>");
+
+    }
+
+
+    function loadEmployees() {
+
+        $("#employeeTableBody").html(
+            '<tr><td colspan="' + (isCompanyOwner ? 7 : 6) +
+            '" class="text-center py-4">Loading employees...</td></tr>'
+        );
+
+        $.ajax({
+            url: staffApiUrl,
+            method: "GET",
+
+            success: function (employees) {
+
+                const tbody = $("#employeeTableBody");
+                tbody.empty();
+
+                if (!employees.length) {
+
+                    tbody.append(
+                        $("<tr>").append(
+                            $("<td>")
+                                .attr("colspan", isCompanyOwner ? 7 : 6)
+                                .addClass("text-center text-muted py-4")
+                                .text("No employees found.")
+                        )
+                    );
+
+                    return;
+                }
+
+                employees.forEach(function (employee, index) {
+
+                    const fullName = (
+                        employee.first_name + " " + employee.last_name
+                    ).trim();
+
+                    const row = $("<tr>");
+
+                    row.append($("<td>").text(index + 1));
+
+                    row.append(
+                        $("<td>").text(fullName || "-")
+                    );
+
+                    row.append(
+                        $("<td>").text(employee.username)
+                    );
+
+                    row.append(
+                        $("<td>").text(employee.email)
+                    );
+
+                    row.append(
+                        $("<td>").text(employee.role_name || "-")
+                    );
+
+                    const statusBadge = $("<span>")
+                        .addClass(
+                            employee.is_active
+                                ? "badge bg-success"
+                                : "badge bg-secondary"
+                        )
+                        .text(
+                            employee.is_active ? "Active" : "Inactive"
+                        );
+
+                    row.append(
+                        $("<td>").append(statusBadge)
+                    );
+
+                    if (isCompanyOwner) {
+
+                        const actionButton = $("<button>")
+                            .attr("type", "button")
+                            .addClass(
+                                employee.is_active
+                                    ? "btn btn-sm btn-outline-danger"
+                                    : "btn btn-sm btn-outline-success"
+                            )
+                            .text(
+                                employee.is_active
+                                    ? "Deactivate"
+                                    : "Activate"
+                            )
+                            .on("click", function () {
+                                updateEmployeeStatus(
+                                    employee.id,
+                                    !employee.is_active
+                                );
+                            });
+
+                        row.append(
+                            $("<td>").append(actionButton)
+                        );
+
+                    }
+
+                    tbody.append(row);
+
+                });
+
+            },
+
+            error: function (xhr) {
+
+                $("#employeeTableBody").empty();
+
+                showMessage(
+                    getErrorMessage(xhr),
+                    "danger"
+                );
+
+            }
+
+        });
+
+    }
+
+
+    function loadRoles() {
+
+        if (!isCompanyOwner) {
+            return;
+        }
+
+        $.ajax({
+            url: rolesApiUrl,
+            method: "GET",
+
+            success: function (roles) {
+
+                const dropdown = $("#employeeRole");
+
+                dropdown.find("option:not(:first)").remove();
+
+                roles.forEach(function (role) {
+
+                    if (role.name === "OWNER") {
+                        return;
+                    }
+
+                    dropdown.append(
+                        $("<option>")
+                            .val(role.id)
+                            .text(role.name)
+                    );
+
+                });
+
+            },
+
+            error: function (xhr) {
+
+                showFormMessage(
+                    "Unable to load company roles. " +
+                    getErrorMessage(xhr)
+                );
+
+            }
+
+        });
+
+    }
+
+
+    $("#addEmployeeForm").on("submit", function (event) {
+
+        event.preventDefault();
+
+        const formData = {};
+
+        $(this).serializeArray().forEach(function (item) {
+            formData[item.name] = item.value;
+        });
+
+        formData.role_id = parseInt(formData.role_id, 10);
+
+        const button = $("#saveEmployeeBtn");
+
+        button.prop("disabled", true)
+              .text("Creating...");
+
+        $.ajax({
+            url: staffApiUrl,
+            method: "POST",
+            contentType: "application/json",
+            data: JSON.stringify(formData),
+
+            success: function (response) {
+
+                $("#addEmployeeForm")[0].reset();
+
+                $("#addEmployeeModal").modal("hide");
+
+                showMessage(
+                    response.message || "Employee created successfully."
+                );
+
+                loadEmployees();
+
+            },
+
+            error: function (xhr) {
+
+                showFormMessage(
+                    getErrorMessage(xhr)
+                );
+
+            },
+
+            complete: function () {
+
+                button.prop("disabled", false)
+                      .text("Create Employee");
+
+            }
+
+        });
+
+    });
+
+
+    function updateEmployeeStatus(employeeId, isActive) {
+
+        const url = employeeDetailUrl.replace(
+            "999999",
+            employeeId
+        );
+
+        $.ajax({
+            url: url,
+            method: "PATCH",
+            contentType: "application/json",
+            data: JSON.stringify({
+                is_active: isActive
+            }),
+
+            success: function (response) {
+
+                showMessage(
+                    response.message || "Employee status updated."
+                );
+
+                loadEmployees();
+
+            },
+
+            error: function (xhr) {
+
+                showMessage(
+                    getErrorMessage(xhr),
+                    "danger"
+                );
+
+            }
+
+        });
+
+    }
+
+
+    $("#refreshEmployees").on("click", function () {
+        loadEmployees();
+    });
+
+
+    $("#addEmployeeModal").on("show.bs.modal", function () {
+        $("#addEmployeeMessage").empty();
+        loadRoles();
+    });
+
+
+    loadEmployees();
+
+});
+
+</script>
+
+{% endblock %}

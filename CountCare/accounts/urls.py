@@ -75,4 +75,11 @@ urlpatterns = [
         views.PermissionListAPIView.as_view(),
         name="permission-list",
     ),
+
+    # Staff Management Frontend
+    path(
+        "staff/",
+        views.staff_list_page,
+        name="staff-list-page",
+    ),
 ]
