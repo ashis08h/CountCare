@@ -686,3 +686,41 @@ def staff_list_page(request):
             "employees_active": True,
         },
     )
+
+
+# ==================================================
+# ROLE MANAGEMENT FRONTEND
+# ==================================================
+
+@login_required
+def role_list_page(request):
+
+    membership = (
+        CompanyEmployee.objects
+        .select_related("company", "role")
+        .filter(
+            user=request.user,
+            is_active=True,
+            company__is_active=True,
+        )
+        .first()
+    )
+
+    if not membership:
+        raise PermissionDenied(
+            "You do not have access to a company account."
+        )
+
+    if not is_company_owner(request.user):
+        raise PermissionDenied(
+            "Only the company owner can manage roles."
+        )
+
+    return render(
+        request,
+        "accounts/role_list.html",
+        {
+            "membership": membership,
+            "roles_active": True,
+        },
+    )

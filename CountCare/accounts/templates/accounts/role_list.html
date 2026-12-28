@@ -1,0 +1,1075 @@
+
+{% extends "customers/base.html" %}
+
+{% block title %}Role Management | CashCount{% endblock %}
+
+{% block page_title %}Role Management{% endblock %}
+
+{% block page_subtitle %}
+Create company roles and assign module-level permissions.
+{% endblock %}
+
+
+{% block extra_css %}
+<style>
+    /* Modal height and layout */
+    #roleModal .modal-dialog {
+        height: calc(100% - 1rem);
+        max-height: calc(100vh - 2rem);
+    }
+
+    #roleModal .modal-content {
+        height: 100%;
+        max-height: 100%;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+    }
+
+    /* Form fills the modal content */
+    #roleModal #roleForm {
+        flex: 1 1 auto;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+    }
+
+    /* Header remains visible */
+    #roleModal .modal-header {
+        flex: 0 0 auto;
+    }
+
+    /* Permission matrix scrolls */
+    #roleModal .modal-body {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow-y: auto;
+        overflow-x: hidden;
+    }
+
+    /* Footer remains visible */
+    #roleModal .modal-footer {
+        flex: 0 0 auto;
+        background: #fff;
+        border-top: 1px solid #dee2e6;
+    }
+
+    @media (max-width: 576px) {
+        #roleModal .modal-dialog {
+            margin: 8px;
+            height: calc(100% - 1rem);
+        }
+    }
+</style>
+{% endblock %}
+
+
+{% block content %}
+
+<div class="container-fluid px-0">
+
+    <!-- Page Header -->
+    <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
+
+        <div>
+            <h5 class="mb-1">Company Roles</h5>
+            <p class="text-muted mb-0">
+                Control what each employee can access.
+            </p>
+        </div>
+
+        <button class="btn btn-primary"
+                id="createRoleButton">
+            <i class="bi bi-plus-circle me-1"></i>
+            Create Role
+        </button>
+
+    </div>
+
+
+    <div id="roleMessage"></div>
+
+
+    <!-- Roles Table -->
+    <div class="card border-0 shadow-sm">
+
+        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+
+            <h6 class="mb-0">Available Roles</h6>
+
+            <button class="btn btn-outline-secondary btn-sm"
+                    id="refreshRoles">
+                <i class="bi bi-arrow-clockwise me-1"></i>
+                Refresh
+            </button>
+
+        </div>
+
+
+        <div class="card-body">
+
+            <div class="table-responsive">
+
+                <table class="table table-hover align-middle">
+
+                    <thead class="table-light">
+                        <tr>
+                            <th>#</th>
+                            <th>Role Name</th>
+                            <th>Description</th>
+                            <th>Permissions</th>
+                            <th>Type</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+
+                    <tbody id="roleTableBody">
+                        <tr>
+                            <td colspan="6"
+                                class="text-center text-muted py-4">
+                                Loading roles...
+                            </td>
+                        </tr>
+                    </tbody>
+
+                </table>
+
+            </div>
+
+        </div>
+
+    </div>
+
+</div>
+
+
+<!-- ==========================================
+     CREATE / EDIT ROLE MODAL
+=========================================== -->
+
+<div class="modal fade"
+     id="roleModal"
+     tabindex="-1"
+     aria-hidden="true">
+
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+
+        <div class="modal-content">
+
+            <form id="roleForm">
+
+                <!-- Modal Header -->
+                <div class="modal-header">
+
+                    <h5 class="modal-title" id="roleModalTitle">
+                        Create New Role
+                    </h5>
+
+                    <button type="button"
+                            class="btn-close"
+                            data-bs-dismiss="modal"
+                            aria-label="Close">
+                    </button>
+
+                </div>
+
+
+                <!-- Modal Body -->
+                <div class="modal-body">
+
+                    <div id="roleFormMessage"></div>
+
+                    <input type="hidden" id="roleId">
+
+
+                    <!-- Role Information -->
+                    <div class="row mb-4">
+
+                        <div class="col-md-6 mb-3">
+
+                            <label class="form-label">
+                                Role Name *
+                            </label>
+
+                            <input type="text"
+                                   id="roleName"
+                                   class="form-control"
+                                   placeholder="Example: SALES_EXECUTIVE"
+                                   required>
+
+                        </div>
+
+
+                        <div class="col-md-6 mb-3">
+
+                            <label class="form-label">
+                                Description
+                            </label>
+
+                            <input type="text"
+                                   id="roleDescription"
+                                   class="form-control"
+                                   placeholder="Describe this role">
+
+                        </div>
+
+                    </div>
+
+
+                    <!-- Permission Heading -->
+                    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+
+                        <div>
+
+                            <h6 class="mb-1">
+                                Module Permissions
+                            </h6>
+
+                            <small class="text-muted">
+                                Select the permissions this role should receive.
+                            </small>
+
+                        </div>
+
+
+                        <div>
+
+                            <button type="button"
+                                    class="btn btn-outline-primary btn-sm"
+                                    id="selectAllPermissions">
+                                Select All
+                            </button>
+
+                            <button type="button"
+                                    class="btn btn-outline-secondary btn-sm"
+                                    id="clearAllPermissions">
+                                Clear All
+                            </button>
+
+                        </div>
+
+                    </div>
+
+
+                    <!-- Dynamic Permission Matrix -->
+                    <div id="permissionMatrix">
+
+                        <div class="text-center text-muted py-4">
+                            Loading permissions...
+                        </div>
+
+                    </div>
+
+                </div>
+
+
+                <!-- Modal Footer -->
+                <div class="modal-footer">
+
+                    <button type="button"
+                            class="btn btn-light"
+                            data-bs-dismiss="modal">
+                        Cancel
+                    </button>
+
+                    <button type="submit"
+                            class="btn btn-primary"
+                            id="saveRoleButton">
+                        Save Role
+                    </button>
+
+                </div>
+
+            </form>
+
+        </div>
+
+    </div>
+
+</div>
+
+{% endblock %}
+
+
+{% block extra_js %}
+
+<script>
+
+$(document).ready(function () {
+
+    const rolesApiUrl = "{% url 'role-list-create' %}";
+    const permissionsApiUrl = "{% url 'permission-list' %}";
+    const roleDetailUrl = "{% url 'role-detail' 999999 %}";
+
+    let permissionCatalogue = [];
+    let roleModal = null;
+
+
+    // ==========================================
+    // MESSAGE HANDLERS
+    // ==========================================
+
+    function showMessage(message, type = "success") {
+
+        $("#roleMessage").html(
+            $("<div>")
+                .addClass(
+                    "alert alert-" + type +
+                    " alert-dismissible fade show"
+                )
+                .append(document.createTextNode(message))
+                .append(
+                    $("<button>")
+                        .attr("type", "button")
+                        .addClass("btn-close")
+                        .attr("data-bs-dismiss", "alert")
+                )
+        );
+
+    }
+
+
+    function showFormMessage(message, type = "danger") {
+
+        $("#roleFormMessage").html(
+            $("<div>")
+                .addClass(
+                    "alert alert-" + type +
+                    " alert-dismissible fade show"
+                )
+                .append(document.createTextNode(message))
+                .append(
+                    $("<button>")
+                        .attr("type", "button")
+                        .addClass("btn-close")
+                        .attr("data-bs-dismiss", "alert")
+                )
+        );
+
+    }
+
+
+    function getErrorMessage(xhr) {
+
+        const response = xhr.responseJSON;
+
+        if (!response) {
+            return "Something went wrong. Please try again.";
+        }
+
+        if (response.detail) {
+            return response.detail;
+        }
+
+        return Object.entries(response)
+            .map(function ([field, errors]) {
+
+                const message = Array.isArray(errors)
+                    ? errors.join(", ")
+                    : String(errors);
+
+                return field + ": " + message;
+
+            })
+            .join(" | ");
+
+    }
+
+
+    // ==========================================
+    // LOAD PERMISSION CATALOGUE
+    // ==========================================
+
+    function loadPermissions(callback) {
+
+        $.ajax({
+
+            url: permissionsApiUrl,
+            method: "GET",
+
+            success: function (permissions) {
+
+                permissionCatalogue = permissions || [];
+
+                renderPermissionMatrix([]);
+
+                if (callback) {
+                    callback();
+                }
+
+            },
+
+            error: function (xhr) {
+
+                $("#permissionMatrix").html(
+                    '<div class="alert alert-danger">' +
+                    'Unable to load permissions: ' +
+                    $('<div>')
+                        .text(getErrorMessage(xhr))
+                        .html() +
+                    '</div>'
+                );
+
+            }
+
+        });
+
+    }
+
+
+    // ==========================================
+    // RENDER PERMISSION MATRIX
+    // ==========================================
+
+    function renderPermissionMatrix(selectedIds) {
+
+        const container = $("#permissionMatrix");
+
+        container.empty();
+
+        const selectedSet = new Set(
+            selectedIds.map(Number)
+        );
+
+        const groupedPermissions = {};
+
+
+        permissionCatalogue.forEach(function (permission) {
+
+            if (!groupedPermissions[permission.module]) {
+                groupedPermissions[permission.module] = [];
+            }
+
+            groupedPermissions[permission.module].push(permission);
+
+        });
+
+
+        if (!Object.keys(groupedPermissions).length) {
+
+            container.html(
+                '<div class="alert alert-warning">' +
+                'No permissions are available.' +
+                '</div>'
+            );
+
+            return;
+
+        }
+
+
+        Object.keys(groupedPermissions)
+            .sort()
+            .forEach(function (module) {
+
+                const permissions = groupedPermissions[module];
+
+
+                const card = $("<div>")
+                    .addClass("card border mb-3");
+
+
+                // Module Header
+                const header = $("<div>")
+                    .addClass(
+                        "card-header bg-light d-flex " +
+                        "justify-content-between align-items-center"
+                    );
+
+
+                const moduleTitle = module
+                    .replace(/_/g, " ")
+                    .replace(/\b\w/g, function (letter) {
+                        return letter.toUpperCase();
+                    });
+
+
+                header.append(
+                    $("<strong>").text(moduleTitle)
+                );
+
+
+                const moduleCheckbox = $("<input>")
+                    .attr("type", "checkbox")
+                    .addClass(
+                        "form-check-input module-select-all"
+                    )
+                    .attr(
+                        "title",
+                        "Select all permissions in this module"
+                    );
+
+
+                header.append(
+                    $("<label>")
+                        .addClass("form-check mb-0")
+                        .append(moduleCheckbox)
+                        .append(
+                            $("<span>")
+                                .addClass("ms-2 small")
+                                .text("Select module")
+                        )
+                );
+
+
+                card.append(header);
+
+
+                // Module Permission Body
+                const body = $("<div>")
+                    .addClass("card-body");
+
+
+                const row = $("<div>")
+                    .addClass("row");
+
+
+                permissions.forEach(function (permission) {
+
+                    const isChecked = selectedSet.has(
+                        Number(permission.id)
+                    );
+
+
+                    const column = $("<div>")
+                        .addClass("col-md-4 col-sm-6 mb-3");
+
+
+                    const label = $("<label>")
+                        .addClass("form-check");
+
+
+                    const checkbox = $("<input>")
+                        .attr("type", "checkbox")
+                        .addClass(
+                            "form-check-input permission-checkbox"
+                        )
+                        .val(permission.id)
+                        .prop("checked", isChecked);
+
+
+                    const actionText = permission.action
+                        .replace(/_/g, " ")
+                        .replace(/\b\w/g, function (letter) {
+                            return letter.toUpperCase();
+                        });
+
+
+                    const description = $("<span>")
+                        .addClass("form-check-label ms-1")
+                        .text(
+                            actionText +
+                            " (" + permission.codename + ")"
+                        );
+
+
+                    label.append(checkbox, description);
+
+                    column.append(label);
+
+                    row.append(column);
+
+                });
+
+
+                body.append(row);
+
+                card.append(body);
+
+                container.append(card);
+
+
+                // Set module checkbox state
+                const moduleCheckboxes = card.find(
+                    ".permission-checkbox"
+                );
+
+                moduleCheckbox.prop(
+                    "checked",
+                    moduleCheckboxes.length > 0 &&
+                    moduleCheckboxes.filter(":checked").length ===
+                    moduleCheckboxes.length
+                );
+
+            });
+
+    }
+
+
+    // ==========================================
+    // INDIVIDUAL PERMISSION CHANGE
+    // ==========================================
+
+    $(document).on(
+        "change",
+        ".permission-checkbox",
+        function () {
+
+            const card = $(this).closest(".card");
+
+            const checkboxes = card.find(
+                ".permission-checkbox"
+            );
+
+            const allChecked =
+                checkboxes.length > 0 &&
+                checkboxes.filter(":checked").length ===
+                checkboxes.length;
+
+            card.find(".module-select-all")
+                .prop("checked", allChecked);
+
+        }
+    );
+
+
+    // ==========================================
+    // SELECT ALL PERMISSIONS IN A MODULE
+    // ==========================================
+
+    $(document).on(
+        "change",
+        ".module-select-all",
+        function () {
+
+            const checked = $(this).is(":checked");
+
+            $(this)
+                .closest(".card")
+                .find(".permission-checkbox")
+                .prop("checked", checked);
+
+        }
+    );
+
+
+    // ==========================================
+    // SELECT ALL PERMISSIONS
+    // ==========================================
+
+    $("#selectAllPermissions").on("click", function () {
+
+        $(".permission-checkbox").prop("checked", true);
+
+        $(".module-select-all").prop("checked", true);
+
+    });
+
+
+    // ==========================================
+    // CLEAR ALL PERMISSIONS
+    // ==========================================
+
+    $("#clearAllPermissions").on("click", function () {
+
+        $(".permission-checkbox").prop("checked", false);
+
+        $(".module-select-all").prop("checked", false);
+
+    });
+
+
+    // ==========================================
+    // LOAD ROLES
+    // ==========================================
+
+    function loadRoles() {
+
+        $("#roleTableBody").html(
+            '<tr><td colspan="6" class="text-center py-4">' +
+            'Loading roles...</td></tr>'
+        );
+
+
+        $.ajax({
+
+            url: rolesApiUrl,
+            method: "GET",
+
+            success: function (roles) {
+
+                const tbody = $("#roleTableBody");
+
+                tbody.empty();
+
+
+                if (!roles.length) {
+
+                    tbody.append(
+                        $("<tr>").append(
+                            $("<td>")
+                                .attr("colspan", 6)
+                                .addClass(
+                                    "text-center text-muted py-4"
+                                )
+                                .text("No roles found.")
+                        )
+                    );
+
+                    return;
+
+                }
+
+
+                roles.forEach(function (role, index) {
+
+                    const row = $("<tr>");
+
+
+                    row.append(
+                        $("<td>").text(index + 1)
+                    );
+
+
+                    row.append(
+                        $("<td>")
+                            .addClass("fw-semibold")
+                            .text(role.name)
+                    );
+
+
+                    row.append(
+                        $("<td>")
+                            .text(role.description || "-")
+                    );
+
+
+                    row.append(
+                        $("<td>").text(
+                            (role.permission_ids || []).length
+                        )
+                    );
+
+
+                    row.append(
+                        $("<td>").append(
+                            $("<span>")
+                                .addClass(
+                                    role.is_system_role
+                                        ? "badge bg-info"
+                                        : "badge bg-secondary"
+                                )
+                                .text(
+                                    role.is_system_role
+                                        ? "System"
+                                        : "Custom"
+                                )
+                        )
+                    );
+
+
+                    const actionCell = $("<td>");
+
+
+                    const isProtected =
+                        role.name === "OWNER" ||
+                        role.is_system_role;
+
+
+                    if (!isProtected) {
+
+                        const editButton = $("<button>")
+                            .addClass(
+                                "btn btn-sm btn-outline-primary me-1"
+                            )
+                            .text("Edit")
+                            .on("click", function () {
+                                editRole(role);
+                            });
+
+
+                        const deleteButton = $("<button>")
+                            .addClass(
+                                "btn btn-sm btn-outline-danger"
+                            )
+                            .text("Delete")
+                            .on("click", function () {
+                                deleteRole(role);
+                            });
+
+
+                        actionCell.append(
+                            editButton,
+                            deleteButton
+                        );
+
+                    } else {
+
+                        actionCell.text("Protected");
+
+                    }
+
+
+                    row.append(actionCell);
+
+                    tbody.append(row);
+
+                });
+
+            },
+
+
+            error: function (xhr) {
+
+                $("#roleTableBody").empty();
+
+                showMessage(
+                    getErrorMessage(xhr),
+                    "danger"
+                );
+
+            }
+
+        });
+
+    }
+
+
+    // ==========================================
+    // OPEN CREATE ROLE MODAL
+    // ==========================================
+
+    $("#createRoleButton").on("click", function () {
+
+        $("#roleForm")[0].reset();
+
+        $("#roleId").val("");
+
+        $("#roleModalTitle").text("Create New Role");
+
+        $("#saveRoleButton").text("Save Role");
+
+        $("#roleFormMessage").empty();
+
+        loadPermissions(function () {
+
+            roleModal.show();
+
+        });
+
+    });
+
+
+    // ==========================================
+    // EDIT ROLE
+    // ==========================================
+
+    function editRole(role) {
+
+        $("#roleForm")[0].reset();
+
+        $("#roleId").val(role.id);
+
+        $("#roleName").val(role.name);
+
+        $("#roleDescription").val(
+            role.description || ""
+        );
+
+        $("#roleModalTitle").text("Edit Role");
+
+        $("#saveRoleButton").text("Update Role");
+
+        $("#roleFormMessage").empty();
+
+
+        const selectedIds = (
+            role.permission_ids || []
+        ).map(Number);
+
+
+        loadPermissions(function () {
+
+            renderPermissionMatrix(selectedIds);
+
+            roleModal.show();
+
+        });
+
+    }
+
+
+    // ==========================================
+    // SAVE ROLE
+    // ==========================================
+
+    $("#roleForm").on("submit", function (event) {
+
+        event.preventDefault();
+
+
+        const roleId = $("#roleId").val();
+
+        const permissionIds = [];
+
+
+        $(".permission-checkbox:checked").each(function () {
+
+            permissionIds.push(
+                parseInt($(this).val(), 10)
+            );
+
+        });
+
+
+        const payload = {
+
+            name: $("#roleName").val().trim(),
+
+            description: $("#roleDescription").val().trim(),
+
+            permission_ids: permissionIds
+
+        };
+
+
+        if (!payload.name) {
+
+            showFormMessage("Role name is required.");
+
+            return;
+
+        }
+
+
+        const button = $("#saveRoleButton");
+
+        button.prop("disabled", true)
+              .text("Saving...");
+
+
+        $.ajax({
+
+            url: roleId
+                ? roleDetailUrl.replace("999999", roleId)
+                : rolesApiUrl,
+
+            method: roleId ? "PUT" : "POST",
+
+            contentType: "application/json",
+
+            data: JSON.stringify(payload),
+
+
+            success: function (response) {
+
+                roleModal.hide();
+
+                showMessage(
+                    roleId
+                        ? "Role updated successfully."
+                        : "Role created successfully."
+                );
+
+                loadRoles();
+
+            },
+
+
+            error: function (xhr) {
+
+                showFormMessage(
+                    getErrorMessage(xhr)
+                );
+
+            },
+
+
+            complete: function () {
+
+                button.prop("disabled", false)
+                      .text(
+                          roleId
+                              ? "Update Role"
+                              : "Save Role"
+                      );
+
+            }
+
+        });
+
+    });
+
+
+    // ==========================================
+    // DELETE ROLE
+    // ==========================================
+
+    function deleteRole(role) {
+
+        if (!confirm(
+            'Are you sure you want to delete the role "' +
+            role.name + '"?'
+        )) {
+            return;
+        }
+
+
+        $.ajax({
+
+            url: roleDetailUrl.replace(
+                "999999",
+                role.id
+            ),
+
+            method: "DELETE",
+
+
+            success: function (response) {
+
+                showMessage(
+                    response.message ||
+                    "Role deleted successfully."
+                );
+
+                loadRoles();
+
+            },
+
+
+            error: function (xhr) {
+
+                showMessage(
+                    getErrorMessage(xhr),
+                    "danger"
+                );
+
+            }
+
+        });
+
+    }
+
+
+    // ==========================================
+    // REFRESH ROLES
+    // ==========================================
+
+    $("#refreshRoles").on("click", function () {
+
+        loadRoles();
+
+    });
+
+
+    // ==========================================
+    // INITIALIZE BOOTSTRAP MODAL
+    // ==========================================
+
+    roleModal = new bootstrap.Modal(
+        document.getElementById("roleModal")
+    );
+
+
+    // ==========================================
+    // INITIAL PAGE LOAD
+    // ==========================================
+
+    loadRoles();
+
+});
+
+</script>
+
+{% endblock %}

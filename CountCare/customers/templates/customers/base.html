@@ -81,6 +81,28 @@
         </nav>
 
 
+        <!-- COMPANY MANAGEMENT -->
+        <div class="sidebar-section">COMPANY MANAGEMENT</div>
+
+        <nav class="sidebar-nav">
+
+            <!-- Employee Management -->
+            <a href="{% url 'staff-list-page' %}"
+               class="nav-link {% if request.resolver_match.url_name == 'staff-list-page' %}active{% endif %}">
+                <i class="bi bi-person-lines-fill"></i>
+                <span>Employee Management</span>
+            </a>
+
+            <!-- Role Management -->
+            <a href="{% url 'role-list-page' %}"
+               class="nav-link {% if request.resolver_match.url_name == 'role-list-page' %}active{% endif %}">
+                <i class="bi bi-shield-lock"></i>
+                <span>Role Management</span>
+            </a>
+
+        </nav>
+
+
         <!-- INVENTORY AND SALES MODULES -->
         <div class="sidebar-section">INVENTORY & SALES</div>
 
@@ -271,6 +293,7 @@
 <!-- Bootstrap JS -->
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 
+
 <script>
     // Configure CSRF token for all jQuery AJAX requests
     $(document).ajaxSend(function(event, xhr, settings) {
@@ -287,6 +310,7 @@
         }
     });
 </script>
+
 
 <script>
 

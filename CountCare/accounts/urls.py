@@ -82,4 +82,11 @@ urlpatterns = [
         views.staff_list_page,
         name="staff-list-page",
     ),
+
+    # Role Management Frontend
+    path(
+        "roles/",
+        views.role_list_page,
+        name="role-list-page",
+    ),
 ]
