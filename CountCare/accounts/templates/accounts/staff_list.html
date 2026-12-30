@@ -23,7 +23,7 @@ Manage employees and their company access.
             </p>
         </div>
 
-        {% if is_company_owner %}
+        {% if can_add_employee %}
         <button class="btn btn-primary"
                 data-bs-toggle="modal"
                 data-bs-target="#addEmployeeModal">
@@ -67,21 +67,20 @@ Manage employees and their company access.
                             <th>Email</th>
                             <th>Role</th>
                             <th>Status</th>
-                            {% if is_company_owner %}
+
+                            {% if can_change_employee %}
                             <th>Action</th>
                             {% endif %}
                         </tr>
                     </thead>
 
                     <tbody id="employeeTableBody">
-
                         <tr>
-                            <td colspan="{% if is_company_owner %}7{% else %}6{% endif %}"
+                            <td colspan="{% if can_change_employee %}7{% else %}6{% endif %}"
                                 class="text-center py-4 text-muted">
                                 Loading employees...
                             </td>
                         </tr>
-
                     </tbody>
 
                 </table>
@@ -95,7 +94,7 @@ Manage employees and their company access.
 </div>
 
 
-{% if is_company_owner %}
+{% if can_add_employee %}
 
 <!-- Add Employee Modal -->
 <div class="modal fade"
@@ -251,7 +250,11 @@ $(document).ready(function () {
     const rolesApiUrl = "{% url 'role-list-create' %}";
     const employeeDetailUrl = "{% url 'staff-detail' 999999 %}";
 
-    const isCompanyOwner = {{ is_company_owner|yesno:"true,false" }};
+    // Permission flags supplied by the Django view.
+    const canAddEmployee = {{ can_add_employee|yesno:"true,false" }};
+    const canChangeEmployee = {{ can_change_employee|yesno:"true,false" }};
+
+    const actionColumnCount = canChangeEmployee ? 7 : 6;
 
 
     function showMessage(message, type = "success") {
@@ -302,25 +305,32 @@ $(document).ready(function () {
 
         return Object.entries(response)
             .map(([field, errors]) => {
+
                 const message = Array.isArray(errors)
                     ? errors.join(", ")
                     : String(errors);
 
                 return field + ": " + message;
+
             })
             .join("<br>");
 
     }
 
 
+    // --------------------------------------------------
+    // Load Employees
+    // --------------------------------------------------
+
     function loadEmployees() {
 
         $("#employeeTableBody").html(
-            '<tr><td colspan="' + (isCompanyOwner ? 7 : 6) +
+            '<tr><td colspan="' + actionColumnCount +
             '" class="text-center py-4">Loading employees...</td></tr>'
         );
 
         $.ajax({
+
             url: staffApiUrl,
             method: "GET",
 
@@ -334,7 +344,7 @@ $(document).ready(function () {
                     tbody.append(
                         $("<tr>").append(
                             $("<td>")
-                                .attr("colspan", isCompanyOwner ? 7 : 6)
+                                .attr("colspan", actionColumnCount)
                                 .addClass("text-center text-muted py-4")
                                 .text("No employees found.")
                         )
@@ -342,6 +352,7 @@ $(document).ready(function () {
 
                     return;
                 }
+
 
                 employees.forEach(function (employee, index) {
 
@@ -351,7 +362,9 @@ $(document).ready(function () {
 
                     const row = $("<tr>");
 
-                    row.append($("<td>").text(index + 1));
+                    row.append(
+                        $("<td>").text(index + 1)
+                    );
 
                     row.append(
                         $("<td>").text(fullName || "-")
@@ -369,6 +382,8 @@ $(document).ready(function () {
                         $("<td>").text(employee.role_name || "-")
                     );
 
+
+                    // Employee status
                     const statusBadge = $("<span>")
                         .addClass(
                             employee.is_active
@@ -383,7 +398,10 @@ $(document).ready(function () {
                         $("<td>").append(statusBadge)
                     );
 
-                    if (isCompanyOwner) {
+
+                    // Show status action only to users
+                    // who have employees_change permission.
+                    if (canChangeEmployee) {
 
                         const actionButton = $("<button>")
                             .attr("type", "button")
@@ -398,10 +416,12 @@ $(document).ready(function () {
                                     : "Activate"
                             )
                             .on("click", function () {
+
                                 updateEmployeeStatus(
                                     employee.id,
                                     !employee.is_active
                                 );
+
                             });
 
                         row.append(
@@ -432,13 +452,18 @@ $(document).ready(function () {
     }
 
 
+    // --------------------------------------------------
+    // Load Roles for Employee Creation
+    // --------------------------------------------------
+
     function loadRoles() {
 
-        if (!isCompanyOwner) {
+        if (!canAddEmployee) {
             return;
         }
 
         $.ajax({
+
             url: rolesApiUrl,
             method: "GET",
 
@@ -478,64 +503,81 @@ $(document).ready(function () {
     }
 
 
-    $("#addEmployeeForm").on("submit", function (event) {
+    // --------------------------------------------------
+    // Create Employee
+    // --------------------------------------------------
 
-        event.preventDefault();
+    if (canAddEmployee) {
 
-        const formData = {};
+        $("#addEmployeeForm").on("submit", function (event) {
 
-        $(this).serializeArray().forEach(function (item) {
-            formData[item.name] = item.value;
+            event.preventDefault();
+
+            const formData = {};
+
+            $(this).serializeArray().forEach(function (item) {
+                formData[item.name] = item.value;
+            });
+
+            formData.role_id = parseInt(formData.role_id, 10);
+
+            const button = $("#saveEmployeeBtn");
+
+            button.prop("disabled", true)
+                  .text("Creating...");
+
+            $.ajax({
+
+                url: staffApiUrl,
+                method: "POST",
+                contentType: "application/json",
+                data: JSON.stringify(formData),
+
+                success: function (response) {
+
+                    $("#addEmployeeForm")[0].reset();
+
+                    $("#addEmployeeModal").modal("hide");
+
+                    showMessage(
+                        response.message || "Employee created successfully."
+                    );
+
+                    loadEmployees();
+
+                },
+
+                error: function (xhr) {
+
+                    showFormMessage(
+                        getErrorMessage(xhr)
+                    );
+
+                },
+
+                complete: function () {
+
+                    button.prop("disabled", false)
+                          .text("Create Employee");
+
+                }
+
+            });
+
         });
 
-        formData.role_id = parseInt(formData.role_id, 10);
+    }
 
-        const button = $("#saveEmployeeBtn");
 
-        button.prop("disabled", true)
-              .text("Creating...");
-
-        $.ajax({
-            url: staffApiUrl,
-            method: "POST",
-            contentType: "application/json",
-            data: JSON.stringify(formData),
-
-            success: function (response) {
-
-                $("#addEmployeeForm")[0].reset();
-
-                $("#addEmployeeModal").modal("hide");
-
-                showMessage(
-                    response.message || "Employee created successfully."
-                );
-
-                loadEmployees();
-
-            },
-
-            error: function (xhr) {
-
-                showFormMessage(
-                    getErrorMessage(xhr)
-                );
-
-            },
-
-            complete: function () {
-
-                button.prop("disabled", false)
-                      .text("Create Employee");
-
-            }
-
-        });
-
-    });
-
+    // --------------------------------------------------
+    // Activate / Deactivate Employee
+    // --------------------------------------------------
 
     function updateEmployeeStatus(employeeId, isActive) {
+
+        if (!canChangeEmployee) {
+            return;
+        }
 
         const url = employeeDetailUrl.replace(
             "999999",
@@ -543,6 +585,7 @@ $(document).ready(function () {
         );
 
         $.ajax({
+
             url: url,
             method: "PATCH",
             contentType: "application/json",
@@ -574,17 +617,33 @@ $(document).ready(function () {
     }
 
 
+    // --------------------------------------------------
+    // Refresh Employee List
+    // --------------------------------------------------
+
     $("#refreshEmployees").on("click", function () {
         loadEmployees();
     });
 
 
-    $("#addEmployeeModal").on("show.bs.modal", function () {
-        $("#addEmployeeMessage").empty();
-        loadRoles();
-    });
+    // --------------------------------------------------
+    // Add Employee Modal
+    // --------------------------------------------------
+
+    if (canAddEmployee) {
+
+        $("#addEmployeeModal").on("show.bs.modal", function () {
+
+            $("#addEmployeeMessage").empty();
+
+            loadRoles();
+
+        });
+
+    }
 
 
+    // Initial employee load
     loadEmployees();
 
 });

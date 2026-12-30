@@ -1,23 +1,31 @@
+
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.db.models import Sum
 from django.shortcuts import render, get_object_or_404
 
 from accounts.models import CompanyEmployee
+
 from .models import (
     EmailCampaign,
     EmailCampaignRun,
 )
 
 
+# ==========================================================
+# COMPANY MEMBERSHIP
+# ==========================================================
 
 def get_email_marketing_membership(request):
+
     membership = (
         CompanyEmployee.objects
         .select_related("company", "role")
         .filter(
             user=request.user,
+            user__is_active=True,
             is_active=True,
+            company__is_active=True,
         )
         .first()
     )
@@ -27,23 +35,47 @@ def get_email_marketing_membership(request):
             "You do not have an active company membership."
         )
 
-    is_owner = membership.role.name == "OWNER"
-
-    has_permission = membership.role.permissions.filter(
-        codename="email_marketing_view"
-    ).exists()
-
-    if not is_owner and not has_permission:
-        raise PermissionDenied(
-            "You do not have permission to access Email Marketing."
-        )
-
     return membership
 
 
+# ==========================================================
+# PERMISSION CHECK
+# ==========================================================
+
+def has_email_marketing_permission(membership, codename):
+
+    # OWNER has access to all modules and actions.
+    if membership.role.name == "OWNER":
+        return True
+
+    return membership.role.permissions.filter(
+        codename=codename
+    ).exists()
+
+
+def require_email_marketing_permission(membership, codename):
+
+    if not has_email_marketing_permission(membership, codename):
+        raise PermissionDenied(
+            f"You do not have permission: {codename}"
+        )
+
+
+# ==========================================================
+# EMAIL MARKETING DASHBOARD
+# Requires: email_marketing_view
+# ==========================================================
+
 @login_required
 def email_marketing_dashboard(request):
+
     membership = get_email_marketing_membership(request)
+
+    require_email_marketing_permission(
+        membership,
+        "email_marketing_view"
+    )
+
     company = membership.company
 
     campaigns = EmailCampaign.objects.filter(
@@ -66,14 +98,44 @@ def email_marketing_dashboard(request):
 
     context = {
         "total_campaigns": campaigns.count(),
+
         "active_campaigns": campaigns.filter(
             status=EmailCampaign.Status.ACTIVE,
         ).count(),
+
         "total_sent": total_sent,
         "total_failed": total_failed,
+
         "recent_campaigns": campaigns.order_by(
             "-created_at"
         )[:5],
+
+        "can_view": True,
+
+        "can_add": has_email_marketing_permission(
+            membership,
+            "email_marketing_add"
+        ),
+
+        "can_change": has_email_marketing_permission(
+            membership,
+            "email_marketing_change"
+        ),
+
+        "can_delete": has_email_marketing_permission(
+            membership,
+            "email_marketing_delete"
+        ),
+
+        "can_approve": has_email_marketing_permission(
+            membership,
+            "email_marketing_approve"
+        ),
+
+        "can_export": has_email_marketing_permission(
+            membership,
+            "email_marketing_export"
+        ),
     }
 
     return render(
@@ -83,9 +145,20 @@ def email_marketing_dashboard(request):
     )
 
 
+# ==========================================================
+# CAMPAIGN LIST
+# Requires: email_marketing_view
+# ==========================================================
+
 @login_required
 def email_campaign_list(request):
+
     membership = get_email_marketing_membership(request)
+
+    require_email_marketing_permission(
+        membership,
+        "email_marketing_view"
+    )
 
     campaigns = (
         EmailCampaign.objects
@@ -96,27 +169,65 @@ def email_campaign_list(request):
     )
 
     search = request.GET.get("search", "").strip()
-    status_filter = request.GET.get("status", "").strip()
+
+    status_filter = request.GET.get(
+        "status",
+        ""
+    ).strip()
 
     if search:
-        campaigns = campaigns.filter(name__icontains=search)
+        campaigns = campaigns.filter(
+            name__icontains=search
+        )
 
     valid_statuses = [
-        choice[0] for choice in EmailCampaign.Status.choices
+        choice[0]
+        for choice in EmailCampaign.Status.choices
         if choice[0] != EmailCampaign.Status.DELETED
     ]
 
     if status_filter in valid_statuses:
-        campaigns = campaigns.filter(status=status_filter)
+        campaigns = campaigns.filter(
+            status=status_filter
+        )
 
     context = {
         "campaigns": campaigns,
         "search": search,
         "status_filter": status_filter,
+
         "status_choices": [
-            choice for choice in EmailCampaign.Status.choices
+            choice
+            for choice in EmailCampaign.Status.choices
             if choice[0] != EmailCampaign.Status.DELETED
         ],
+
+        "can_view": True,
+
+        "can_add": has_email_marketing_permission(
+            membership,
+            "email_marketing_add"
+        ),
+
+        "can_change": has_email_marketing_permission(
+            membership,
+            "email_marketing_change"
+        ),
+
+        "can_delete": has_email_marketing_permission(
+            membership,
+            "email_marketing_delete"
+        ),
+
+        "can_approve": has_email_marketing_permission(
+            membership,
+            "email_marketing_approve"
+        ),
+
+        "can_export": has_email_marketing_permission(
+            membership,
+            "email_marketing_export"
+        ),
     }
 
     return render(
@@ -126,43 +237,46 @@ def email_campaign_list(request):
     )
 
 
+# ==========================================================
+# CREATE CAMPAIGN
+# Requires: email_marketing_add
+# ==========================================================
+
 @login_required
 def email_campaign_create(request):
+
     membership = get_email_marketing_membership(request)
 
-    # Only OWNER or employees with add permission can create campaigns.
-    is_owner = membership.role.name == "OWNER"
-
-    has_add_permission = membership.role.permissions.filter(
-        codename="email_marketing_add"
-    ).exists()
-
-    if not is_owner and not has_add_permission:
-        raise PermissionDenied(
-            "You do not have permission to create email campaigns."
-        )
+    require_email_marketing_permission(
+        membership,
+        "email_marketing_add"
+    )
 
     return render(
         request,
-        "email_marketing/campaign_create.html"
+        "email_marketing/campaign_create.html",
+        {
+            "can_add": True,
+        }
     )
 
+
+# ==========================================================
+# CAMPAIGN DETAIL
+# Requires: email_marketing_view
+# ==========================================================
 
 @login_required
 def email_campaign_detail(request, pk):
+
     membership = get_email_marketing_membership(request)
+
+    require_email_marketing_permission(
+        membership,
+        "email_marketing_view"
+    )
+
     company = membership.company
-    is_owner = membership.role.name == "OWNER"
-
-    role_permissions = membership.role.permissions.values_list(
-        "codename",
-        flat=True
-    )
-    permission_codes = set(role_permissions)
-
-    can_change = (
-            is_owner or "email_marketing_change" in permission_codes
-    )
 
     campaign = get_object_or_404(
         EmailCampaign.objects.prefetch_related("recipients"),
@@ -176,20 +290,33 @@ def email_campaign_detail(request, pk):
         .order_by("-created_at")
     )
 
-    recipients = campaign.recipients.all().order_by("customer_name")
+    recipients = campaign.recipients.all().order_by(
+        "customer_name"
+    )
 
     context = {
         "campaign": campaign,
         "recipients": recipients,
         "runs": runs,
-        "can_change": can_change,
 
-        "can_approve": (
-                is_owner or "email_marketing_approve" in permission_codes
+        "can_change": has_email_marketing_permission(
+            membership,
+            "email_marketing_change"
         ),
 
-        "can_delete": (
-                is_owner or "email_marketing_delete" in permission_codes
+        "can_approve": has_email_marketing_permission(
+            membership,
+            "email_marketing_approve"
+        ),
+
+        "can_delete": has_email_marketing_permission(
+            membership,
+            "email_marketing_delete"
+        ),
+
+        "can_export": has_email_marketing_permission(
+            membership,
+            "email_marketing_export"
         ),
     }
 
@@ -200,22 +327,20 @@ def email_campaign_detail(request, pk):
     )
 
 
+# ==========================================================
+# EDIT CAMPAIGN
+# Requires: email_marketing_change
+# ==========================================================
+
 @login_required
 def email_campaign_edit(request, pk):
+
     membership = get_email_marketing_membership(request)
 
-    is_owner = membership.role.name == "OWNER"
-
-    has_change_permission = (
-        membership.role.permissions.filter(
-            codename="email_marketing_change"
-        ).exists()
+    require_email_marketing_permission(
+        membership,
+        "email_marketing_change"
     )
-
-    if not is_owner and not has_change_permission:
-        raise PermissionDenied(
-            "You do not have permission to edit email campaigns."
-        )
 
     campaign = get_object_or_404(
         EmailCampaign.objects.prefetch_related("recipients"),
@@ -233,7 +358,9 @@ def email_campaign_edit(request, pk):
 
     context = {
         "campaign": campaign,
+
         "recipients": campaign.recipients.all(),
+
         "existing_recipients": list(
             campaign.recipients.filter(
                 customer__isnull=False
@@ -243,6 +370,8 @@ def email_campaign_edit(request, pk):
                 "email_address",
             )
         ),
+
+        "can_change": True,
     }
 
     return render(

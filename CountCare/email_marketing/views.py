@@ -59,6 +59,15 @@ class EmailMarketingCustomerListAPIView(
 
     serializer_class = EmailCampaignCustomerSerializer
 
+    # Customer loading is allowed if the user has either
+    # view or add permission.
+    any_permission_map = {
+        "GET": (
+            "email_marketing_view",
+            "email_marketing_add",
+        ),
+    }
+
     def get_queryset(self):
 
         company = self.get_company()

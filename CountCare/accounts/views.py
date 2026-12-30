@@ -14,7 +14,11 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
-from .permissions import CashCountPermission, is_company_owner
+from .permissions import (
+    CashCountPermission,
+    get_company_membership,
+    has_company_permission,
+)
 from .serializers import (
     StaffCreateSerializer,
     StaffListSerializer,
@@ -30,7 +34,7 @@ from django.core.exceptions import PermissionDenied
 # --------------------------------------------------
 
 DEFAULT_MODULES = [
-     "dashboard",
+    "dashboard",
     "customers",
     "products",
     "inventory",
@@ -39,6 +43,7 @@ DEFAULT_MODULES = [
     "payments",
     "reports",
     "employees",
+    "roles",
     "company",
     "email_marketing",
 ]
@@ -304,12 +309,14 @@ def logout_view(request):
 # ==================================================
 
 class StaffListCreateAPIView(APIView):
-
     permission_classes = [IsAuthenticated, CashCountPermission]
-    required_permission = "employees_view"
+
+    permission_map = {
+        "GET": "employees_view",
+        "POST": "employees_add",
+    }
 
     def get(self, request):
-
         membership = request.company_membership
 
         employees = (
@@ -320,30 +327,16 @@ class StaffListCreateAPIView(APIView):
             .order_by("-joined_at")
         )
 
-        serializer = StaffListSerializer(
-            employees,
-            many=True,
+        return Response(
+            StaffListSerializer(employees, many=True).data
         )
-
-        return Response(serializer.data)
 
     def post(self, request):
-
-        if not is_company_owner(request.user):
-            return Response(
-                {"detail": "Only the company owner can create staff."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-
         serializer = StaffCreateSerializer(
             data=request.data,
-            context={
-                "membership": request.company_membership,
-            },
+            context={"membership": request.company_membership},
         )
-
         serializer.is_valid(raise_exception=True)
-
         data = serializer.validated_data
 
         role = get_object_or_404(
@@ -352,8 +345,13 @@ class StaffListCreateAPIView(APIView):
             company=request.company_membership.company,
         )
 
-        with transaction.atomic():
+        if role.name == "OWNER" or role.is_system_role:
+            return Response(
+                {"detail": "Cannot assign a system role."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
+        with transaction.atomic():
             user = User.objects.create_user(
                 username=data["username"],
                 email=data["email"],
@@ -379,12 +377,15 @@ class StaffListCreateAPIView(APIView):
 
 
 class StaffDetailAPIView(APIView):
-
     permission_classes = [IsAuthenticated, CashCountPermission]
-    required_permission = "employees_view"
+
+    permission_map = {
+        "GET": "employees_view",
+        "PATCH": "employees_change",
+        "DELETE": "employees_delete",
+    }
 
     def get_employee(self, request, employee_id):
-
         return get_object_or_404(
             CompanyEmployee.objects.select_related(
                 "user", "company", "role"
@@ -393,64 +394,59 @@ class StaffDetailAPIView(APIView):
             company=request.company_membership.company,
         )
 
+    def get(self, request, employee_id):
+        employee = self.get_employee(request, employee_id)
+        return Response(StaffListSerializer(employee).data)
+
     def patch(self, request, employee_id):
-
-        if not is_company_owner(request.user):
-            return Response(
-                {"detail": "Only the company owner can update staff."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-
         employee = self.get_employee(request, employee_id)
 
-        if employee.role.name == "OWNER":
+        if employee.is_owner:
             return Response(
                 {"detail": "Owner account cannot be modified here."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
         is_active = request.data.get("is_active")
-
-        if is_active is not None:
-
-            if not isinstance(is_active, bool):
-                return Response(
-                    {
-                        "detail": "is_active must be true or false."
-                    },
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-
-            with transaction.atomic():
-
-                employee.is_active = is_active
-                employee.save(
-                    update_fields=["is_active"]
-                )
-
-                employee.user.is_active = is_active
-                employee.user.save(
-                    update_fields=["is_active"]
-                )
-
         role_id = request.data.get("role_id")
 
-        if role_id is not None:
-
-            role = get_object_or_404(
-                Role,
-                id=role_id,
-                company=employee.company,
+        if is_active is None and role_id is None:
+            return Response(
+                {"detail": "No supported update fields provided."},
+                status=status.HTTP_400_BAD_REQUEST,
             )
 
-            if role.name == "OWNER":
-                return Response(
-                    {"detail": "Cannot assign OWNER role."},
-                    status=status.HTTP_400_BAD_REQUEST,
+        if is_active is not None and not isinstance(is_active, bool):
+            return Response(
+                {"detail": "is_active must be true or false."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        with transaction.atomic():
+            if role_id is not None:
+                role = get_object_or_404(
+                    Role,
+                    id=role_id,
+                    company=employee.company,
                 )
 
-            employee.role = role
-            employee.save(update_fields=["role"])
+                if role.name == "OWNER" or role.is_system_role:
+                    return Response(
+                        {"detail": "Cannot assign a system role."},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+
+                employee.role = role
+                employee.save(update_fields=["role"])
+
+            if is_active is not None:
+                employee.is_active = is_active
+                employee.user.is_active = is_active
+
+                employee.save(update_fields=["is_active"])
+                employee.user.save(update_fields=["is_active"])
+
+        employee.refresh_from_db()
 
         return Response({
             "message": "Staff account updated successfully.",
@@ -458,27 +454,20 @@ class StaffDetailAPIView(APIView):
         })
 
     def delete(self, request, employee_id):
-
-        if not is_company_owner(request.user):
-            return Response(
-                {"detail": "Only the company owner can remove staff."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-
         employee = self.get_employee(request, employee_id)
 
-        if employee.role.name == "OWNER":
+        if employee.is_owner:
             return Response(
-                {"detail": "Owner account cannot be deleted here."},
+                {"detail": "Owner account cannot be deactivated."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        # Deactivate instead of deleting historical records.
-        employee.is_active = False
-        employee.user.is_active = False
+        with transaction.atomic():
+            employee.is_active = False
+            employee.user.is_active = False
 
-        employee.save(update_fields=["is_active"])
-        employee.user.save(update_fields=["is_active"])
+            employee.save(update_fields=["is_active"])
+            employee.user.save(update_fields=["is_active"])
 
         return Response({
             "message": "Staff account deactivated successfully."
@@ -491,48 +480,25 @@ class StaffDetailAPIView(APIView):
 # ==================================================
 
 class RoleListCreateAPIView(APIView):
-
     permission_classes = [IsAuthenticated, CashCountPermission]
-    required_permission = "employees_view"
+
+    permission_map = {
+        "GET": "roles_view",
+        "POST": "roles_add",
+    }
 
     def get(self, request):
+        roles = (
+            Role.objects
+            .filter(company=request.company_membership.company)
+            .prefetch_related("permissions")
+        )
 
-        roles = Role.objects.filter(
-            company=request.company_membership.company
-        ).prefetch_related("permissions")
-
-        serializer = RoleSerializer(roles, many=True)
-
-        return Response(serializer.data)
+        return Response(RoleSerializer(roles, many=True).data)
 
     def post(self, request):
-
-        if not is_company_owner(request.user):
-            return Response(
-                {"detail": "Only the owner can create roles."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-
         serializer = RoleSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-
-        permissions = serializer.validated_data.get(
-            "permissions", []
-        )
-
-        # Prevent assigning permissions that are not in the
-        # CashCount permission catalogue.
-        allowed_permissions = set(
-            Permission.objects.filter(
-                id__in=[permission.id for permission in permissions]
-            )
-        )
-
-        if len(allowed_permissions) != len(permissions):
-            return Response(
-                {"detail": "Invalid permission selection."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
 
         role = serializer.save(
             company=request.company_membership.company,
@@ -546,12 +512,15 @@ class RoleListCreateAPIView(APIView):
 
 
 class RoleDetailAPIView(APIView):
-
     permission_classes = [IsAuthenticated, CashCountPermission]
-    required_permission = "employees_view"
+
+    permission_map = {
+        "GET": "roles_view",
+        "PUT": "roles_change",
+        "DELETE": "roles_delete",
+    }
 
     def get_role(self, request, role_id):
-
         return get_object_or_404(
             Role.objects.prefetch_related("permissions"),
             id=role_id,
@@ -559,22 +528,13 @@ class RoleDetailAPIView(APIView):
         )
 
     def get(self, request, role_id):
-
         role = self.get_role(request, role_id)
-
         return Response(RoleSerializer(role).data)
 
     def put(self, request, role_id):
-
-        if not is_company_owner(request.user):
-            return Response(
-                {"detail": "Only the owner can update roles."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-
         role = self.get_role(request, role_id)
 
-        if role.name == "OWNER" or role.is_system_role:
+        if role.is_system_role or role.name == "OWNER":
             return Response(
                 {"detail": "System roles cannot be modified."},
                 status=status.HTTP_400_BAD_REQUEST,
@@ -584,7 +544,6 @@ class RoleDetailAPIView(APIView):
             role,
             data=request.data,
         )
-
         serializer.is_valid(raise_exception=True)
 
         updated_role = serializer.save()
@@ -592,16 +551,9 @@ class RoleDetailAPIView(APIView):
         return Response(RoleSerializer(updated_role).data)
 
     def delete(self, request, role_id):
-
-        if not is_company_owner(request.user):
-            return Response(
-                {"detail": "Only the owner can delete roles."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-
         role = self.get_role(request, role_id)
 
-        if role.name == "OWNER" or role.is_system_role:
+        if role.is_system_role or role.name == "OWNER":
             return Response(
                 {"detail": "System roles cannot be deleted."},
                 status=status.HTTP_400_BAD_REQUEST,
@@ -620,9 +572,7 @@ class RoleDetailAPIView(APIView):
 
         role.delete()
 
-        return Response({
-            "message": "Role deleted successfully."
-        })
+        return Response({"message": "Role deleted successfully."})
 
 
 # ==================================================
@@ -630,12 +580,10 @@ class RoleDetailAPIView(APIView):
 # ==================================================
 
 class PermissionListAPIView(APIView):
-
     permission_classes = [IsAuthenticated, CashCountPermission]
-    required_permission = "employees_view"
+    required_permission = "roles_view"
 
     def get(self, request):
-
         permissions = Permission.objects.all().order_by(
             "module", "action"
         )
@@ -658,23 +606,19 @@ class PermissionListAPIView(APIView):
 # STAFF MANAGEMENT FRONTEND
 # ==================================================
 
+
 @login_required
 def staff_list_page(request):
-
-    membership = (
-        CompanyEmployee.objects
-        .select_related("company", "role")
-        .filter(
-            user=request.user,
-            is_active=True,
-            company__is_active=True,
-        )
-        .first()
-    )
+    membership = get_company_membership(request.user)
 
     if not membership:
         raise PermissionDenied(
             "You do not have access to a company account."
+        )
+
+    if not has_company_permission(membership, "employees_view"):
+        raise PermissionDenied(
+            "You do not have permission to view employees."
         )
 
     return render(
@@ -682,8 +626,17 @@ def staff_list_page(request):
         "accounts/staff_list.html",
         {
             "membership": membership,
-            "is_company_owner": is_company_owner(request.user),
             "employees_active": True,
+            "can_view_employees": True,
+            "can_add_employee": has_company_permission(
+                membership, "employees_add"
+            ),
+            "can_change_employee": has_company_permission(
+                membership, "employees_change"
+            ),
+            "can_delete_employee": has_company_permission(
+                membership, "employees_delete"
+            ),
         },
     )
 
@@ -694,26 +647,16 @@ def staff_list_page(request):
 
 @login_required
 def role_list_page(request):
-
-    membership = (
-        CompanyEmployee.objects
-        .select_related("company", "role")
-        .filter(
-            user=request.user,
-            is_active=True,
-            company__is_active=True,
-        )
-        .first()
-    )
+    membership = get_company_membership(request.user)
 
     if not membership:
         raise PermissionDenied(
             "You do not have access to a company account."
         )
 
-    if not is_company_owner(request.user):
+    if not has_company_permission(membership, "roles_view"):
         raise PermissionDenied(
-            "Only the company owner can manage roles."
+            "You do not have permission to view roles."
         )
 
     return render(
@@ -722,5 +665,15 @@ def role_list_page(request):
         {
             "membership": membership,
             "roles_active": True,
+            "can_view_roles": True,
+            "can_add_role": has_company_permission(
+                membership, "roles_add"
+            ),
+            "can_change_role": has_company_permission(
+                membership, "roles_change"
+            ),
+            "can_delete_role": has_company_permission(
+                membership, "roles_delete"
+            ),
         },
     )

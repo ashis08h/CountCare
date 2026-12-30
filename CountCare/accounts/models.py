@@ -43,7 +43,9 @@ class Permission(models.Model):
         ("payments", "Payments"),
         ("reports", "Reports"),
         ("employees", "Employee Management"),
+        ("roles", "Role Management"),
         ("company", "Company Settings"),
+        ("email_marketing", "Email Marketing"),
     ]
 
     ACTION_CHOICES = [

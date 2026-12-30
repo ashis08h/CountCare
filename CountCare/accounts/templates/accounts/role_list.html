@@ -79,11 +79,13 @@ Create company roles and assign module-level permissions.
             </p>
         </div>
 
+        {% if can_add_role %}
         <button class="btn btn-primary"
                 id="createRoleButton">
             <i class="bi bi-plus-circle me-1"></i>
             Create Role
         </button>
+        {% endif %}
 
     </div>
 
@@ -120,13 +122,16 @@ Create company roles and assign module-level permissions.
                             <th>Description</th>
                             <th>Permissions</th>
                             <th>Type</th>
+
+                            {% if can_change_role or can_delete_role %}
                             <th>Action</th>
+                            {% endif %}
                         </tr>
                     </thead>
 
                     <tbody id="roleTableBody">
                         <tr>
-                            <td colspan="6"
+                            <td colspan="{% if can_change_role or can_delete_role %}6{% else %}5{% endif %}"
                                 class="text-center text-muted py-4">
                                 Loading roles...
                             </td>
@@ -147,6 +152,8 @@ Create company roles and assign module-level permissions.
 <!-- ==========================================
      CREATE / EDIT ROLE MODAL
 =========================================== -->
+
+{% if can_add_role or can_change_role %}
 
 <div class="modal fade"
      id="roleModal"
@@ -289,6 +296,8 @@ Create company roles and assign module-level permissions.
 
 </div>
 
+{% endif %}
+
 {% endblock %}
 
 
@@ -301,6 +310,15 @@ $(document).ready(function () {
     const rolesApiUrl = "{% url 'role-list-create' %}";
     const permissionsApiUrl = "{% url 'permission-list' %}";
     const roleDetailUrl = "{% url 'role-detail' 999999 %}";
+
+    // Role-specific permission flags
+    const canAddRole = {{ can_add_role|yesno:"true,false" }};
+    const canChangeRole = {{ can_change_role|yesno:"true,false" }};
+    const canDeleteRole = {{ can_delete_role|yesno:"true,false" }};
+
+    const canManageRoles = canAddRole || canChangeRole;
+    const hasRoleActions = canChangeRole || canDeleteRole;
+    const roleColumnCount = hasRoleActions ? 6 : 5;
 
     let permissionCatalogue = [];
     let roleModal = null;
@@ -382,6 +400,10 @@ $(document).ready(function () {
     // ==========================================
 
     function loadPermissions(callback) {
+
+        if (!canManageRoles) {
+            return;
+        }
 
         $.ajax({
 
@@ -677,7 +699,7 @@ $(document).ready(function () {
     function loadRoles() {
 
         $("#roleTableBody").html(
-            '<tr><td colspan="6" class="text-center py-4">' +
+            '<tr><td colspan="' + roleColumnCount + '" class="text-center py-4">' +
             'Loading roles...</td></tr>'
         );
 
@@ -699,7 +721,7 @@ $(document).ready(function () {
                     tbody.append(
                         $("<tr>").append(
                             $("<td>")
-                                .attr("colspan", 6)
+                                .attr("colspan", roleColumnCount)
                                 .addClass(
                                     "text-center text-muted py-4"
                                 )
@@ -759,49 +781,61 @@ $(document).ready(function () {
                     );
 
 
-                    const actionCell = $("<td>");
+                    // Show Action column only when the user
+                    // has change or delete permission.
+                    if (hasRoleActions) {
+
+                        const actionCell = $("<td>");
+
+                        const isProtected =
+                            role.name === "OWNER" ||
+                            role.is_system_role;
+
+                        if (isProtected) {
+
+                            actionCell.text("Protected");
+
+                        } else {
+
+                            // Edit button
+                            if (canChangeRole) {
+
+                                const editButton = $("<button>")
+                                    .addClass(
+                                        "btn btn-sm btn-outline-primary me-1"
+                                    )
+                                    .text("Edit")
+                                    .on("click", function () {
+                                        editRole(role);
+                                    });
+
+                                actionCell.append(editButton);
+
+                            }
 
 
-                    const isProtected =
-                        role.name === "OWNER" ||
-                        role.is_system_role;
+                            // Delete button
+                            if (canDeleteRole) {
 
+                                const deleteButton = $("<button>")
+                                    .addClass(
+                                        "btn btn-sm btn-outline-danger"
+                                    )
+                                    .text("Delete")
+                                    .on("click", function () {
+                                        deleteRole(role);
+                                    });
 
-                    if (!isProtected) {
+                                actionCell.append(deleteButton);
 
-                        const editButton = $("<button>")
-                            .addClass(
-                                "btn btn-sm btn-outline-primary me-1"
-                            )
-                            .text("Edit")
-                            .on("click", function () {
-                                editRole(role);
-                            });
+                            }
 
+                        }
 
-                        const deleteButton = $("<button>")
-                            .addClass(
-                                "btn btn-sm btn-outline-danger"
-                            )
-                            .text("Delete")
-                            .on("click", function () {
-                                deleteRole(role);
-                            });
-
-
-                        actionCell.append(
-                            editButton,
-                            deleteButton
-                        );
-
-                    } else {
-
-                        actionCell.text("Protected");
+                        row.append(actionCell);
 
                     }
 
-
-                    row.append(actionCell);
 
                     tbody.append(row);
 
@@ -830,25 +864,31 @@ $(document).ready(function () {
     // OPEN CREATE ROLE MODAL
     // ==========================================
 
-    $("#createRoleButton").on("click", function () {
+    if (canAddRole) {
 
-        $("#roleForm")[0].reset();
+        $("#createRoleButton").on("click", function () {
 
-        $("#roleId").val("");
+            $("#roleForm")[0].reset();
 
-        $("#roleModalTitle").text("Create New Role");
+            $("#roleId").val("");
 
-        $("#saveRoleButton").text("Save Role");
+            $("#roleModalTitle").text("Create New Role");
 
-        $("#roleFormMessage").empty();
+            $("#saveRoleButton").text("Save Role");
 
-        loadPermissions(function () {
+            $("#roleFormMessage").empty();
 
-            roleModal.show();
+            loadPermissions(function () {
+
+                if (roleModal) {
+                    roleModal.show();
+                }
+
+            });
 
         });
 
-    });
+    }
 
 
     // ==========================================
@@ -856,6 +896,10 @@ $(document).ready(function () {
     // ==========================================
 
     function editRole(role) {
+
+        if (!canChangeRole || !roleModal) {
+            return;
+        }
 
         $("#roleForm")[0].reset();
 
@@ -883,7 +927,9 @@ $(document).ready(function () {
 
             renderPermissionMatrix(selectedIds);
 
-            roleModal.show();
+            if (roleModal) {
+                roleModal.show();
+            }
 
         });
 
@@ -894,102 +940,115 @@ $(document).ready(function () {
     // SAVE ROLE
     // ==========================================
 
-    $("#roleForm").on("submit", function (event) {
+    if (canManageRoles) {
 
-        event.preventDefault();
+        $("#roleForm").on("submit", function (event) {
 
+            event.preventDefault();
 
-        const roleId = $("#roleId").val();
+            const roleId = $("#roleId").val();
 
-        const permissionIds = [];
+            if (roleId && !canChangeRole) {
+                showFormMessage("You do not have permission to edit roles.");
+                return;
+            }
 
-
-        $(".permission-checkbox:checked").each(function () {
-
-            permissionIds.push(
-                parseInt($(this).val(), 10)
-            );
-
-        });
-
-
-        const payload = {
-
-            name: $("#roleName").val().trim(),
-
-            description: $("#roleDescription").val().trim(),
-
-            permission_ids: permissionIds
-
-        };
+            if (!roleId && !canAddRole) {
+                showFormMessage("You do not have permission to create roles.");
+                return;
+            }
 
 
-        if (!payload.name) {
+            const permissionIds = [];
 
-            showFormMessage("Role name is required.");
+            $(".permission-checkbox:checked").each(function () {
 
-            return;
-
-        }
-
-
-        const button = $("#saveRoleButton");
-
-        button.prop("disabled", true)
-              .text("Saving...");
-
-
-        $.ajax({
-
-            url: roleId
-                ? roleDetailUrl.replace("999999", roleId)
-                : rolesApiUrl,
-
-            method: roleId ? "PUT" : "POST",
-
-            contentType: "application/json",
-
-            data: JSON.stringify(payload),
-
-
-            success: function (response) {
-
-                roleModal.hide();
-
-                showMessage(
-                    roleId
-                        ? "Role updated successfully."
-                        : "Role created successfully."
+                permissionIds.push(
+                    parseInt($(this).val(), 10)
                 );
 
-                loadRoles();
-
-            },
+            });
 
 
-            error: function (xhr) {
+            const payload = {
 
-                showFormMessage(
-                    getErrorMessage(xhr)
-                );
+                name: $("#roleName").val().trim(),
 
-            },
+                description: $("#roleDescription").val().trim(),
+
+                permission_ids: permissionIds
+
+            };
 
 
-            complete: function () {
+            if (!payload.name) {
 
-                button.prop("disabled", false)
-                      .text(
-                          roleId
-                              ? "Update Role"
-                              : "Save Role"
-                      );
+                showFormMessage("Role name is required.");
+
+                return;
 
             }
 
+
+            const button = $("#saveRoleButton");
+
+            button.prop("disabled", true)
+                  .text("Saving...");
+
+
+            $.ajax({
+
+                url: roleId
+                    ? roleDetailUrl.replace("999999", roleId)
+                    : rolesApiUrl,
+
+                method: roleId ? "PUT" : "POST",
+
+                contentType: "application/json",
+
+                data: JSON.stringify(payload),
+
+
+                success: function (response) {
+
+                    roleModal.hide();
+
+                    showMessage(
+                        roleId
+                            ? "Role updated successfully."
+                            : "Role created successfully."
+                    );
+
+                    loadRoles();
+
+                },
+
+
+                error: function (xhr) {
+
+                    showFormMessage(
+                        getErrorMessage(xhr)
+                    );
+
+                },
+
+
+                complete: function () {
+
+                    button.prop("disabled", false)
+                          .text(
+                              roleId
+                                  ? "Update Role"
+                                  : "Save Role"
+                          );
+
+                }
+
+            });
+
         });
 
-    });
+    }
 
 
     // ==========================================
@@ -997,6 +1056,10 @@ $(document).ready(function () {
     // ==========================================
 
     function deleteRole(role) {
+
+        if (!canDeleteRole) {
+            return;
+        }
 
         if (!confirm(
             'Are you sure you want to delete the role "' +
@@ -1057,9 +1120,11 @@ $(document).ready(function () {
     // INITIALIZE BOOTSTRAP MODAL
     // ==========================================
 
-    roleModal = new bootstrap.Modal(
-        document.getElementById("roleModal")
-    );
+    const roleModalElement = document.getElementById("roleModal");
+
+    if (roleModalElement) {
+        roleModal = new bootstrap.Modal(roleModalElement);
+    }
 
 
     // ==========================================

@@ -4,75 +4,109 @@ from rest_framework.permissions import BasePermission
 from .models import CompanyEmployee
 
 
+def get_company_membership(user):
+    if not user or not user.is_authenticated:
+        return None
+
+    return (
+        CompanyEmployee.objects
+        .select_related("company", "role")
+        .filter(
+            user=user,
+            is_active=True,
+            company__is_active=True,
+            user__is_active=True,
+        )
+        .first()
+    )
+
+
+def is_company_owner(user):
+    membership = get_company_membership(user)
+    return bool(membership and membership.is_owner)
+
+
+def has_company_permission(membership, codename):
+    if not membership:
+        return False
+
+    # OWNER is the only privileged system role.
+    if membership.is_owner:
+        return True
+
+    if not codename:
+        return False
+
+    return membership.role.permissions.filter(
+        codename=codename
+    ).exists()
+
+
 class CashCountPermission(BasePermission):
     """
-    Common permission checker for CashCount APIs.
+    Enforces active company membership and role permissions.
 
-    Each protected API must declare:
+    Supports:
         required_permission = "customers_view"
-        required_permission = "customers_add"
-        required_permission = "customers_change"
-        required_permission = "customers_delete"
+
+    And method-specific permissions:
+        permission_map = {
+            "GET": "employees_view",
+            "POST": "employees_add",
+            "PATCH": "employees_change",
+            "DELETE": "employees_delete",
+        }
     """
 
     message = "You do not have permission to perform this action."
 
     def has_permission(self, request, view):
-
-        user = request.user
-
-        if not user or not user.is_authenticated:
+        if not request.user or not request.user.is_authenticated:
             return False
 
-        if not user.is_active:
+        if not request.user.is_active:
             return False
 
-        membership = (
-            CompanyEmployee.objects
-            .select_related("company", "role")
-            .filter(
-                user=user,
-                is_active=True,
-                company__is_active=True,
-            )
-            .first()
-        )
+        membership = get_company_membership(request.user)
 
         if not membership:
-            self.message = "Your company access is inactive."
             return False
 
-        # Attach membership for use in API views.
         request.company_membership = membership
 
-        # Owner has full access within their own company.
-        if membership.role.name == "OWNER":
-            return True
-
-        required_permission = getattr(
+        # Check whether this API allows any one of multiple permissions.
+        any_permission_map = getattr(
             view,
-            "required_permission",
-            None,
+            "any_permission_map",
+            {},
         )
 
-        # Fail closed: protected views must declare a permission.
-        if not required_permission:
-            self.message = "API permission is not configured."
-            return False
+        allowed_permissions = any_permission_map.get(request.method)
 
-        has_permission = membership.role.permissions.filter(
-            codename=required_permission
-        ).exists()
-
-        if not has_permission:
-            self.message = (
-                f"Missing permission: {required_permission}"
+        if allowed_permissions:
+            return any(
+                has_company_permission(membership, codename)
+                for codename in allowed_permissions
             )
 
-        return has_permission
+        # Existing single-permission behaviour.
+        permission_map = getattr(view, "permission_map", {})
+
+        required_permission = permission_map.get(
+            request.method,
+            getattr(view, "required_permission", None),
+        )
+
+        # Fail closed when a protected API has no permission configured.
+        if not required_permission:
+            return False
+
+        return has_company_permission(
+            membership,
+            required_permission,
+        )
 
     def has_object_permission(self, request, view, obj):
-
         membership = getattr(
             request,
             "company_membership",
@@ -82,29 +116,10 @@ class CashCountPermission(BasePermission):
         if not membership:
             return False
 
-        # Never allow access to an object from another company.
-        if hasattr(obj, "company_id"):
-            return obj.company_id == membership.company_id
+        object_company_id = getattr(obj, "company_id", None)
 
-        return False
+        if object_company_id is None:
+            company = getattr(obj, "company", None)
+            object_company_id = getattr(company, "id", None)
 
-
-def get_company_membership(user):
-    return (
-        CompanyEmployee.objects
-        .select_related("company", "role")
-        .filter(
-            user=user,
-            is_active=True,
-            company__is_active=True,
-        )
-        .first()
-    )
-
-
-def is_company_owner(user):
-    membership = get_company_membership(user)
-
-    return bool(
-        membership and membership.role.name == "OWNER"
-    )
+        return object_company_id == membership.company_id
