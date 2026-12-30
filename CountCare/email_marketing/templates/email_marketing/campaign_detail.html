@@ -29,14 +29,15 @@
             </a>
 
             <!-- EDIT: email_marketing_change -->
-            {% if can_change and campaign.status == "DRAFT" or can_change and campaign.status == "PAUSED" %}
-            <a href="{% url 'email_marketing_pages:campaign-edit' campaign.id %}"
-               class="btn btn-primary">
-                <i class="bi bi-pencil-square me-1"></i>
-                Edit Campaign
-            </a>
+            {% if can_change %}
+                {% if campaign.status == "DRAFT" or campaign.status == "PAUSED" %}
+                <a href="{% url 'email_marketing_pages:campaign-edit' campaign.id %}"
+                   class="btn btn-primary">
+                    <i class="bi bi-pencil-square me-1"></i>
+                    Edit Campaign
+                </a>
+                {% endif %}
             {% endif %}
-
 
             <!-- ACTIVATE / PAUSE: email_marketing_approve -->
             {% if can_approve %}
@@ -63,7 +64,6 @@
 
             {% endif %}
 
-
             <!-- DELETE: email_marketing_delete -->
             {% if can_delete and campaign.status != "DELETED" %}
 
@@ -80,9 +80,7 @@
 
     </div>
 
-
     <div id="messageBox"></div>
-
 
     <!-- CAMPAIGN SUMMARY -->
     <div class="row g-3 mb-4">
@@ -116,7 +114,6 @@
             </div>
         </div>
 
-
         <div class="col-xl-3 col-md-6">
             <div class="card border-0 shadow-sm h-100">
                 <div class="card-body">
@@ -128,7 +125,6 @@
             </div>
         </div>
 
-
         <div class="col-xl-3 col-md-6">
             <div class="card border-0 shadow-sm h-100">
                 <div class="card-body">
@@ -139,7 +135,6 @@
                 </div>
             </div>
         </div>
-
 
         <div class="col-xl-3 col-md-6">
             <div class="card border-0 shadow-sm h-100">
@@ -160,7 +155,6 @@
         </div>
 
     </div>
-
 
     <!-- CAMPAIGN INFORMATION -->
     <div class="card border-0 shadow-sm mb-4">
@@ -261,7 +255,6 @@
         </div>
     </div>
 
-
     <!-- RECIPIENTS -->
     <div class="card border-0 shadow-sm mb-4">
 
@@ -329,7 +322,6 @@
 
         </div>
     </div>
-
 
     <!-- CAMPAIGN RUN HISTORY -->
     <div class="card border-0 shadow-sm mb-4">
@@ -432,7 +424,6 @@
 
     const messageBox = document.getElementById("messageBox");
 
-
     // Get CSRF token from base.html
     function getCsrfToken() {
 
@@ -441,7 +432,6 @@
         )?.getAttribute("content") || "";
 
     }
-
 
     // Display success and error messages safely
     function showMessage(message, type = "success") {
@@ -456,11 +446,9 @@
         alertElement.setAttribute("role", "alert");
 
         const messageText = document.createElement("span");
-
         messageText.textContent = message;
 
         const closeButton = document.createElement("button");
-
         closeButton.type = "button";
         closeButton.className = "btn-close";
 
@@ -480,7 +468,6 @@
         });
 
     }
-
 
     // Common API action handler
     async function sendAction(
@@ -505,13 +492,11 @@
 
             });
 
-
             let data = {};
 
             if (response.status !== 204) {
                 data = await response.json().catch(() => ({}));
             }
-
 
             if (!response.ok) {
 
@@ -524,28 +509,21 @@
 
             }
 
-
             showMessage(
                 successMessage,
                 "success"
             );
 
-
             // Redirect only after API confirms success
             setTimeout(function () {
 
                 if (redirectUrl) {
-
                     window.location.href = redirectUrl;
-
                 } else {
-
                     window.location.reload();
-
                 }
 
             }, 800);
-
 
             return true;
 
@@ -561,7 +539,6 @@
         }
 
     }
-
 
     // ACTIVATE CAMPAIGN
     const activateButton = document.getElementById(
@@ -597,7 +574,6 @@
 
     }
 
-
     // PAUSE CAMPAIGN
     const pauseButton = document.getElementById(
         "pauseCampaignBtn"
@@ -631,7 +607,6 @@
         );
 
     }
-
 
     // DELETE CAMPAIGN
     const deleteButton = document.getElementById(
